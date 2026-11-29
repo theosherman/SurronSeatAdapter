@@ -6,7 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
-PART_BRIM_MM = 20
+PART_BRIM_MM = 10
 TREE_BRIM_MM = 6
 OBJECT_SETTINGS = {
     'enable_support': '1',
@@ -41,7 +41,29 @@ def support_regions(triangles, part):
                        triangles[:, 2] - triangles[:, 0])
     lengths = np.linalg.norm(normals, axis=1)
 
+    def facing(direction):
+        return normals @ (direction / np.linalg.norm(direction)) > .999 * lengths
+
     regions = {}
+    if part != 'adapter-body-split-rear':
+        # The negative-X aperture wall is the high side when the right print
+        # face is on the bed. The inner wall faces +X.
+        regions['screen'] = (
+            (abs(x + 43) < .01) & (y > -189) & (y < -101) & facing((1, 0, 0))
+        )
+    # Drafted underside and rear return of the positive-X seat shoulder.
+    regions['shoulder'] = (
+        (x > 22.4) & (x < 51.1) & (y > -12) & (y < 69)
+        & (z > 25) & (z < 58)
+        & (facing((.500, .173, -.849)) | facing((.528, .832, .169)))
+    )
+    if part != 'adapter-body-split-front':
+        # Broad paint on both stretches of the bed-facing dovetail flank.
+        regions['dovetail'] = (
+            (x > 9.9) & (x < 15) & (y > 147) & (z < 100)
+            & facing((.866, -.255, .430))
+        )
+
     # In the print position this placed-model direction points toward the bed.
     down = np.array([.891851, 0., .452329])
     if part != 'adapter-body-split-rear':
@@ -50,16 +72,14 @@ def support_regions(triangles, part):
         holes = []
     if part != 'adapter-body-split-front':
         holes.append(('rear', 14.5, 179.494, 78.620, (0., -.199368, .979925)))
-        # The AirTag floor faces down in the print position.
+        # Paint a narrow strip along the high edge and the rectangular keyring
+        # extension. Whole triangles must stay within either patch.
+        upper_edge = triangles[:, :, 0].max(axis=1) < -13.25
+        rectangle = triangles[:, :, 1].min(axis=1) > 119.5
         regions['AirTag'] = (
             (abs(x) < 15.3) & (90 < y) & (y < 139)
             & (abs(z - (58.23 + .20345 * (y - 109.39))) < .02)
-            & (normals @ (0., -.199368, .979925) > .999 * lengths)
-        )
-        # The rounded lip at the entrance to the two rear seat notches.
-        regions['rear notch lip'] = (
-            (abs(x) > 14.45) & (abs(x) < 42) & (224.25 < y) & (y < 225.51)
-            & (93.5 < z) & (z < 95.1) & (normals @ down > .28 * lengths)
+            & facing((0., -.199368, .979925)) & (upper_edge | rectangle)
         )
 
     for end, offset, center_y, center_z, axis in holes:

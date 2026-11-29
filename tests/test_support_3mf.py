@@ -9,17 +9,22 @@ from scripts.support_3mf import plate_offset, support_regions, write_3mf
 
 
 class Support3mfTests(unittest.TestCase):
-    def test_airtag_floor_is_painted_and_screen_is_automatic(self):
+    def test_airtag_paint_only_covers_upper_edge_and_rectangle(self):
         wall = [[-43, -140, 45], [-43, -139, 45], [-43, -140, 46]]
-        tag = [[-5, 105, 57.337], [5, 105, 57.337], [-5, 110, 58.354]]
-        triangles = np.array([wall, tag])
-        regions = support_regions(triangles, 'adapter-body')
-        np.testing.assert_array_equal(regions['AirTag'], [False, True])
-        self.assertFalse(any(mask[0] for mask in regions.values()))
+
+        def floor(x, y):
+            return [x, y, 58.23 + .20345 * (y - 109.39)]
+
+        center = [floor(-5, 105), floor(5, 105), floor(-5, 110)]
+        edge = [floor(-15, 104), floor(-14, 104), floor(-14, 105)]
+        rectangle = [floor(-3, 130), floor(3, 130), floor(-3, 135)]
+        regions = support_regions(np.array([wall, center, edge, rectangle]), 'adapter-body')
+        np.testing.assert_array_equal(regions['AirTag'], [False, False, True, True])
+        np.testing.assert_array_equal(regions['screen'], [True, False, False, False])
 
     def test_placement_makes_room_for_part_brim(self):
         mesh = np.array([[[-197, 0, 10], [197, 0, 0], [0, 5, 0]]])
-        np.testing.assert_allclose(plate_offset(mesh, 420), [202, 210])
+        np.testing.assert_allclose(plate_offset(mesh, 420), [210, 210])
 
     def test_archive_keeps_orientation_and_only_paints_selected_triangles(self):
         mesh = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]],
@@ -33,7 +38,7 @@ class Support3mfTests(unittest.TestCase):
             options = {m.get('key'): m.get('value') for m in config.findall('object/metadata')}
             self.assertEqual(options, {
                 'enable_support': '1', 'support_type': 'tree(auto)', 'support_style': 'tree_hybrid',
-                'brim_type': 'outer_only', 'brim_width': '20',
+                'brim_type': 'outer_only', 'brim_width': '10',
                 'tree_support_auto_brim': '0', 'tree_support_brim_width': '6',
             })
             model = ET.fromstring(archive.read('3D/3dmodel.model'))
