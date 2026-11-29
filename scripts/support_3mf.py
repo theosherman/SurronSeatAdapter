@@ -44,6 +44,8 @@ def support_regions(triangles, part):
     def facing(direction):
         return normals @ (direction / np.linalg.norm(direction)) > .999 * lengths
 
+    # In the print position this placed-model direction points toward the bed.
+    down = np.array([.891851, 0., .452329])
     regions = {}
     if part != 'adapter-body-split-rear':
         # The negative-X aperture wall is the high side when the right print
@@ -51,11 +53,12 @@ def support_regions(triangles, part):
         regions['screen'] = (
             (abs(x + 43) < .01) & (y > -189) & (y < -101) & facing((1, 0, 0))
         )
-    # Drafted underside and rear return of the positive-X seat shoulder.
+    # Wrap the low outer edge of the shoulder. The heel starts about 8.5 mm
+    # above the bed, so paint only the first 5 mm of its buildup.
+    print_height = 78.696 - centers @ down
     regions['shoulder'] = (
-        (x > 22.4) & (x < 51.1) & (y > -12) & (y < 69)
-        & (z > 25) & (z < 58)
-        & (facing((.500, .173, -.849)) | facing((.528, .832, .169)))
+        (45.5 < x) & (x < 51.1) & (-12 < y) & (y < 69)
+        & (38 < z) & (z < 58) & (print_height < 13.5)
     )
     if part != 'adapter-body-split-front':
         # Broad paint on both stretches of the bed-facing dovetail flank.
@@ -64,22 +67,30 @@ def support_regions(triangles, part):
             & facing((.866, -.255, .430))
         )
 
-    # In the print position this placed-model direction points toward the bed.
-    down = np.array([.891851, 0., .452329])
     if part != 'adapter-body-split-rear':
         holes = [('front', 23., -76.422, 42.231, (0., -.263, .965))]
     else:
         holes = []
     if part != 'adapter-body-split-front':
         holes.append(('rear', 14.5, 179.494, 78.620, (0., -.199368, .979925)))
-        # Paint a narrow strip along the high edge and the rectangular keyring
-        # extension. Whole triangles must stay within either patch.
-        upper_edge = triangles[:, :, 0].max(axis=1) < -13.25
-        rectangle = triangles[:, :, 1].min(axis=1) > 119.5
-        regions['AirTag'] = (
-            (abs(x) < 15.3) & (90 < y) & (y < 139)
-            & (abs(z - (58.23 + .20345 * (y - 109.39))) < .02)
-            & facing((0., -.199368, .979925)) & (upper_edge | rectangle)
+        # At the opening, the negative-X walls of the round pocket and
+        # rectangle face down into the recess. Paint their lips only.
+        floor_z = 58.23 + .20345 * (y - 109.39)
+        depth = (z - floor_z) * .979925
+        lip = (
+            (6.5 < depth) & (depth < 9.5)
+            & (normals[:, 0] > .18 * lengths) & (normals @ down > .35 * lengths)
+        )
+        regions['AirTag arc lip'] = lip & (-17.3 < x) & (x < -4) & (86.4 < y) & (y < 119.5)
+        regions['AirTag rectangle lip'] = (
+            lip & (-6.1 < x) & (x < -4.4) & (119.5 < y) & (y < 139.4)
+        )
+        # Wrap 5 mm to either side of the leading notch lip and around
+        # its adjacent surfaces.
+        notch_z = 93.73 + .286 * (y - 224.75)
+        regions['rear notch lip'] = (
+            (13.45 < abs(x)) & (abs(x) < 42) & (abs(y - 224.75) < 5)
+            & (abs(z - notch_z) < 5) & (normals @ down > .05 * lengths)
         )
 
     for end, offset, center_y, center_z, axis in holes:

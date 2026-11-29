@@ -20,7 +20,7 @@ Import one onto the matching bed using your printer and filament profiles in
 OrcaSlicer or Bambu Studio. The 3MF requests automatic Tree Hybrid supports,
 a 10 mm outer part brim, and a 6 mm tree brim. Painted enforcers supplement
 automatic supports at the dovetail, high screen wall, seat shoulder, screw-hole
-crowns, and the upper edge and rectangular extension of the AirTag recess.
+crowns, rear notch lip, and the overhanging lips of the AirTag recess.
 Verify the object settings and brim clearance in the sliced preview.
 
 ## Two-piece printing variant

@@ -9,18 +9,16 @@ from scripts.support_3mf import plate_offset, support_regions, write_3mf
 
 
 class Support3mfTests(unittest.TestCase):
-    def test_airtag_paint_only_covers_upper_edge_and_rectangle(self):
-        wall = [[-43, -140, 45], [-43, -139, 45], [-43, -140, 46]]
-
-        def floor(x, y):
-            return [x, y, 58.23 + .20345 * (y - 109.39)]
-
-        center = [floor(-5, 105), floor(5, 105), floor(-5, 110)]
-        edge = [floor(-15, 104), floor(-14, 104), floor(-14, 105)]
-        rectangle = [floor(-3, 130), floor(3, 130), floor(-3, 135)]
-        regions = support_regions(np.array([wall, center, edge, rectangle]), 'adapter-body')
-        np.testing.assert_array_equal(regions['AirTag'], [False, False, True, True])
-        np.testing.assert_array_equal(regions['screen'], [True, False, False, False])
+    def test_airtag_paint_targets_overhanging_opening_walls(self):
+        floor = [[-15, 104, 57.13], [-14, 104, 57.13], [-14, 105, 57.34]]
+        round_lip = [[-16, 104, 65], [-16, 105, 65], [-16, 104, 66]]
+        rectangle_lip = [[-5, 130, 70], [-5, 131, 70], [-5, 130, 71]]
+        opposite_lip = [[5, 130, 70], [5, 130, 71], [5, 131, 70]]
+        regions = support_regions(
+            np.array([floor, round_lip, rectangle_lip, opposite_lip]), 'adapter-body',
+        )
+        np.testing.assert_array_equal(regions['AirTag arc lip'], [False, True, False, False])
+        np.testing.assert_array_equal(regions['AirTag rectangle lip'], [False, False, True, False])
 
     def test_placement_makes_room_for_part_brim(self):
         mesh = np.array([[[-197, 0, 10], [197, 0, 0], [0, 5, 0]]])
