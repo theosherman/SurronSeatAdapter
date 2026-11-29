@@ -39,7 +39,7 @@ jobs:
         run: |
           python -m unittest discover -s tests
           node scripts/validate-mounting-ceilings.mjs
-      - name: Orient adapter STLs and package the release ZIP
+      - name: Package oriented STLs and painted-support 3MFs
         env:
           PYTHONPATH: .
         run: python .github/scripts/package_release.py
@@ -67,7 +67,7 @@ jobs:
           else
             gh release create "$tag" "$asset" --target "$GITHUB_SHA" --latest \
               --title "CAD build ${GITHUB_SHA:0:12}" \
-              --notes "Validated CAD from commit $GITHUB_SHA. The ZIP contains bed-oriented adapter STLs, accessory STLs, matching STEP files, and three PNG views per part."
+              --notes "Validated CAD from commit $GITHUB_SHA. The ZIP contains bed-oriented adapter STLs, painted-support adapter 3MFs, accessory STLs, matching STEP files, and three PNG views per part."
           fi
       - name: Stage the CAD viewer
         run: install -D exports/preview.html "$RUNNER_TEMP/cad-pages/index.html"

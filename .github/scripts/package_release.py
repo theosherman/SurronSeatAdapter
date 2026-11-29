@@ -8,6 +8,7 @@ from PIL import Image
 from build123d import GeomType, import_step
 
 from scripts.print_orientation import orient_for_print
+from scripts.support_3mf import support_regions, write_3mf
 from scripts.validate_mesh import inspect_stl
 
 PARTS = (
@@ -120,7 +121,20 @@ def main():
                 triangles = np.fromfile(stl, offset=84, dtype=STL_TRIANGLE)
                 mesh = triangles['vertices'].astype(float)
                 if part in ADAPTER_BEDS:
-                    release.writestr(stl.name, oriented_stl(stl, solid, triangles, ADAPTER_BEDS[part]))
+                    bed_size = ADAPTER_BEDS[part]
+                    release.writestr(stl.name, oriented_stl(stl, solid, triangles, bed_size))
+                    regions = support_regions(mesh, part)
+                    area = np.linalg.norm(np.cross(mesh[:, 1] - mesh[:, 0],
+                                                   mesh[:, 2] - mesh[:, 0]), axis=1) / 2
+                    for region, selected in regions.items():
+                        painted_area = area[selected].sum()
+                        if painted_area < 10:
+                            raise ValueError(f'{part} lost its {region} support paint')
+                        print(f'{part} {region}: {painted_area:.1f} mm² painted', flush=True)
+                    release.writestr(f'3mf/{part}.3mf', write_3mf(
+                        part, triangles['vertices'], np.logical_or.reduce(tuple(regions.values())),
+                        bed_size,
+                    ))
                 else:
                     release.write(stl, stl.name)
                 release.write(step, f'step/{step.name}')
