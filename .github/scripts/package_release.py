@@ -5,14 +5,20 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 from PIL import Image
-from build123d import import_step
+from build123d import GeomType, import_step
 
+from scripts.print_orientation import orient_for_print
 from scripts.validate_mesh import inspect_stl
 
 PARTS = (
     'adapter-body', 'adapter-body-split-front', 'adapter-body-split-rear',
     'butterfly-key-top', 'butterfly-key-cavity', 'latch',
 )
+ADAPTER_BEDS = {
+    'adapter-body': 420,
+    'adapter-body-split-front': 256,
+    'adapter-body-split-rear': 256,
+}
 VIEWS = (
     ('front-oblique', (1, -1, .85)),
     ('rear-oblique', (-.8, 1, .9)),
@@ -72,6 +78,30 @@ def render(mesh, direction):
     return png.getvalue()
 
 
+def oriented_stl(stl, solid, triangles, bed_size):
+    # The historical Bambu project prints on the right-hand rear plane.
+    # On the split front, the largest coplanar patch is the screen side.
+    face = max(
+        (face for face in solid.faces()
+         if face.geom_type == GeomType.PLANE
+         and (normal := face.normal_at()).X > .85
+         and abs(normal.Y) < 1e-8 and .4 < normal.Z < .5),
+        key=lambda face: face.area,
+    )
+    normal = face.normal_at()
+    rotation, translation = orient_for_print(
+        triangles['vertices'].reshape(-1, 3), tuple(normal),
+        face.center().dot(normal), bed_size,
+    )
+    triangles['vertices'] = triangles['vertices'] @ rotation + translation
+    triangles['normal'] = triangles['normal'] @ rotation
+    width, depth, height = np.ptp(triangles['vertices'], axis=(0, 1))
+    print(f'{stl.name}: {width:.2f} × {depth:.2f} mm on a {bed_size} mm bed, '
+          f'{height:.2f} mm tall', flush=True)
+    with stl.open('rb') as source:
+        return source.read(84) + triangles.tobytes()
+
+
 def main():
     exports = Path(__file__).resolve().parents[2] / 'exports'
     output = exports / 'SurronSeatAdapter.zip'
@@ -87,9 +117,13 @@ def main():
                 solid = import_step(step)
                 if not solid.is_valid or len(solid.solids()) != 1:
                     raise ValueError(f'{step} must be one valid solid')
-                release.write(stl, stl.name)
+                triangles = np.fromfile(stl, offset=84, dtype=STL_TRIANGLE)
+                mesh = triangles['vertices'].astype(float)
+                if part in ADAPTER_BEDS:
+                    release.writestr(stl.name, oriented_stl(stl, solid, triangles, ADAPTER_BEDS[part]))
+                else:
+                    release.write(stl, stl.name)
                 release.write(step, f'step/{step.name}')
-                mesh = np.fromfile(stl, offset=84, dtype=STL_TRIANGLE)['vertices'].astype(float)
                 for name, direction in VIEWS:
                     release.writestr(f'previews/{part}/{name}.png', render(mesh, direction))
                 print(f'Packaged {part}', flush=True)
