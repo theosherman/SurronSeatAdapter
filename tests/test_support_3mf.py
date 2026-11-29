@@ -5,17 +5,21 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from scripts.support_3mf import support_regions, write_3mf
+from scripts.support_3mf import plate_offset, support_regions, write_3mf
 
 
 class Support3mfTests(unittest.TestCase):
-    def test_high_screen_wall_is_painted_and_airtag_is_unpainted(self):
+    def test_airtag_floor_is_painted_and_screen_is_automatic(self):
         wall = [[-43, -140, 45], [-43, -139, 45], [-43, -140, 46]]
-        tag = [[-5, 105, 57], [5, 105, 57], [-5, 110, 57]]
+        tag = [[-5, 105, 57.337], [5, 105, 57.337], [-5, 110, 58.354]]
         triangles = np.array([wall, tag])
-        np.testing.assert_array_equal(support_regions(triangles, 'adapter-body')['screen'],
-                                      [True, False])
-        self.assertFalse(any(mask[1] for mask in support_regions(triangles, 'adapter-body').values()))
+        regions = support_regions(triangles, 'adapter-body')
+        np.testing.assert_array_equal(regions['AirTag'], [False, True])
+        self.assertFalse(any(mask[0] for mask in regions.values()))
+
+    def test_placement_makes_room_for_part_brim(self):
+        mesh = np.array([[[-197, 0, 10], [197, 0, 0], [0, 5, 0]]])
+        np.testing.assert_allclose(plate_offset(mesh, 420), [202, 210])
 
     def test_archive_keeps_orientation_and_only_paints_selected_triangles(self):
         mesh = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]],
@@ -23,7 +27,15 @@ class Support3mfTests(unittest.TestCase):
         data = write_3mf('adapter-body', mesh, np.array([False, True]), 256)
         with ZipFile(BytesIO(data)) as archive:
             self.assertEqual(set(archive.namelist()),
-                             {'[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model'})
+                             {'[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model',
+                              'Metadata/model_settings.config'})
+            config = ET.fromstring(archive.read('Metadata/model_settings.config'))
+            options = {m.get('key'): m.get('value') for m in config.findall('object/metadata')}
+            self.assertEqual(options, {
+                'enable_support': '1', 'support_type': 'tree(auto)', 'support_style': 'tree_hybrid',
+                'brim_type': 'outer_only', 'brim_width': '20',
+                'tree_support_auto_brim': '0', 'tree_support_brim_width': '6',
+            })
             model = ET.fromstring(archive.read('3D/3dmodel.model'))
         self.assertEqual(model.attrib['unit'], 'millimeter')
         self.assertEqual([t.get('paint_supports') for t in model.findall('.//{*}triangle')],

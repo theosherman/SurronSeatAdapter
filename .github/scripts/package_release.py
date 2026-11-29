@@ -128,7 +128,7 @@ def main():
                                                    mesh[:, 2] - mesh[:, 0]), axis=1) / 2
                     for region, selected in regions.items():
                         painted_area = area[selected].sum()
-                        if painted_area < 10:
+                        if painted_area < 1:
                             raise ValueError(f'{part} lost its {region} support paint')
                         print(f'{part} {region}: {painted_area:.1f} mm² painted', flush=True)
                     release.writestr(f'3mf/{part}.3mf', write_3mf(

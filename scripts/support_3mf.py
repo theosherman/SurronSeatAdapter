@@ -1,14 +1,28 @@
 """Write oriented adapter meshes with OrcaSlicer and Bambu Studio support paint."""
 from io import BytesIO, StringIO
+from xml.etree.ElementTree import Element, SubElement, tostring
 from xml.sax.saxutils import quoteattr
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 
+PART_BRIM_MM = 20
+TREE_BRIM_MM = 6
+OBJECT_SETTINGS = {
+    'enable_support': '1',
+    'support_type': 'tree(auto)',
+    'support_style': 'tree_hybrid',
+    'brim_type': 'outer_only',
+    'brim_width': str(PART_BRIM_MM),
+    'tree_support_auto_brim': '0',
+    'tree_support_brim_width': str(TREE_BRIM_MM),
+}
+
 CONTENT_TYPES = (
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+    '<Default Extension="config" ContentType="application/xml"/>'
     '</Types>'
 )
 RELATIONSHIPS = (
@@ -21,34 +35,61 @@ RELATIONSHIPS = (
 
 def support_regions(triangles, part):
     """Select facets by the placed CAD datums, independent of STL yaw and indexing."""
-    x, y, z = triangles.mean(axis=1).T
+    centers = triangles.mean(axis=1)
+    x, y, z = centers.T
     normals = np.cross(triangles[:, 1] - triangles[:, 0],
                        triangles[:, 2] - triangles[:, 0])
     lengths = np.linalg.norm(normals, axis=1)
 
-    def facing(direction):
-        return normals @ (direction / np.linalg.norm(direction)) > .999 * lengths
-
     regions = {}
+    # In the print position this placed-model direction points toward the bed.
+    down = np.array([.891851, 0., .452329])
     if part != 'adapter-body-split-rear':
-        # The negative-X aperture wall is the high side when the right print
-        # face is on the bed. The inner wall faces +X.
-        regions['screen'] = (
-            (abs(x + 43) < .01) & (y > -189) & (y < -101) & facing((1, 0, 0))
-        )
-    # Drafted underside and rear return of the positive-X seat shoulder.
-    regions['shoulder'] = (
-        (x > 22.4) & (x < 51.1) & (y > -12) & (y < 69)
-        & (z > 25) & (z < 58)
-        & (facing((.500, .173, -.849)) | facing((.528, .832, .169)))
-    )
+        holes = [('front', 23., -76.422, 42.231, (0., -.263, .965))]
+    else:
+        holes = []
     if part != 'adapter-body-split-front':
-        # Broad paint on both stretches of the bed-facing dovetail flank.
-        regions['dovetail'] = (
-            (x > 9.9) & (x < 15) & (y > 147) & (z < 100)
-            & facing((.866, -.255, .430))
+        holes.append(('rear', 14.5, 179.494, 78.620, (0., -.199368, .979925)))
+        # The AirTag floor faces down in the print position.
+        regions['AirTag'] = (
+            (abs(x) < 15.3) & (90 < y) & (y < 139)
+            & (abs(z - (58.23 + .20345 * (y - 109.39))) < .02)
+            & (normals @ (0., -.199368, .979925) > .999 * lengths)
         )
+        # The rounded lip at the entrance to the two rear seat notches.
+        regions['rear notch lip'] = (
+            (abs(x) > 14.45) & (abs(x) < 42) & (224.25 < y) & (y < 225.51)
+            & (93.5 < z) & (z < 95.1) & (normals @ down > .28 * lengths)
+        )
+
+    for end, offset, center_y, center_z, axis in holes:
+        axis = np.asarray(axis)
+        axis /= np.linalg.norm(axis)
+        # Paint the crown of each 7 mm through bore in the print frame.
+        # The larger screwdriver access recess stays on automatic supports.
+        for side in (-1, 1):
+            delta = centers - (side * offset, center_y, center_z)
+            axial = delta @ axis
+            radius = np.linalg.norm(delta - axial[:, None] * axis, axis=1)
+            regions[f'{end} screw {side:+d} crown'] = (
+                (radius > 3.46) & (radius < 3.54) & (axial > -.8) & (axial < 3.4)
+                & (normals @ down > .87 * lengths)
+            )
     return regions
+
+
+def plate_offset(triangles, bed_size):
+    """Shift the centered mesh only as far as its part brim needs."""
+    points = triangles.reshape(-1, 3)
+    low, high = points[:, :2].min(axis=0), points[:, :2].max(axis=0)
+    # First layer at the saved adapter profile's 0.28 mm height.
+    bottom = points[points[:, 2] <= .28, :2]
+    low = np.minimum(low, bottom.min(axis=0) - PART_BRIM_MM)
+    high = np.maximum(high, bottom.max(axis=0) + PART_BRIM_MM)
+    # Reserve 1 mm for the brim gap and first-layer tolerances.
+    if np.any(high - low + 2 > bed_size):
+        raise ValueError(f'Adapter and part brim exceed the {bed_size} mm bed')
+    return np.clip(bed_size / 2, 1 - low, bed_size - high - 1)
 
 
 def write_3mf(name, triangles, painted, bed_size):
@@ -68,11 +109,11 @@ def write_3mf(name, triangles, painted, bed_size):
         # 4 encodes an unsplit triangle with enforcer state 1.
         paint = ' paint_supports="4"' if enforce else ''
         model.write(f'<triangle v1="{a}" v2="{b}" v3="{c}"{paint}/>\n')
-    center = bed_size / 2
+    bed_x, bed_y = plate_offset(triangles, bed_size)
     model.write('</triangles></mesh></object>'
                 f'<object id="2" type="model" name={quoteattr(name)}>'
                 '<components><component objectid="1"/></components></object></resources>'
-                f'<build><item objectid="2" transform="1 0 0 0 1 0 0 0 1 {center:g} {center:g} 0"/>'
+                f'<build><item objectid="2" transform="1 0 0 0 1 0 0 0 1 {bed_x:.9g} {bed_y:.9g} 0"/>'
                 '</build></model>')
 
     output = BytesIO()
@@ -80,4 +121,10 @@ def write_3mf(name, triangles, painted, bed_size):
         archive.writestr('[Content_Types].xml', CONTENT_TYPES)
         archive.writestr('_rels/.rels', RELATIONSHIPS)
         archive.writestr('3D/3dmodel.model', model.getvalue())
+        config = Element('config')
+        obj = SubElement(config, 'object', id='2')
+        for key, value in OBJECT_SETTINGS.items():
+            SubElement(obj, 'metadata', key=key, value=value)
+        SubElement(obj, 'part', id='1', subtype='normal_part')
+        archive.writestr('Metadata/model_settings.config', tostring(config, encoding='utf-8'))
     return output.getvalue()
