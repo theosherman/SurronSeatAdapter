@@ -18,10 +18,11 @@ available in the [release history](https://github.com/theosherman/SurronSeatAdap
 Use the split front and rear STLs with one top butterfly key, two copies of the
 cavity key, and the separate latch. The keys have 1 mm fillets on every edge
 and match the recess sidewalls with zero nominal CAD clearance. The full
-adapter STL is the one-piece alternative. Check brim and support clearance in
-your slicer. At the saved
-Bambu Studio tilt with independent in-plane rotations, the split footprints
-were approximately 245.3 × 245.2 mm front and 200.6 × 200.6 mm rear. The
+adapter STL is the one-piece alternative. In the release ZIP, the three
+adapter STLs sit on the right-hand print face at Z=0, with each rotated to
+minimize the square bed size it needs. The full adapter targets a 420 mm bed.
+Each split half fits individually on a 256 mm bed. Check brim and support
+clearance in your slicer. The
 [historical slicer project](reference/slicer/adapter-body.3mf) preserves an
 earlier model and its settings.
 
