@@ -36,6 +36,7 @@ class Support3mfTests(unittest.TestCase):
             options = {m.get('key'): m.get('value') for m in config.findall('object/metadata')}
             self.assertEqual(options, {
                 'enable_support': '1', 'support_type': 'tree(auto)', 'support_style': 'tree_hybrid',
+                'support_on_build_plate_only': '0',
                 'brim_type': 'outer_only', 'brim_width': '10',
                 'tree_support_auto_brim': '0', 'tree_support_brim_width': '6',
             })

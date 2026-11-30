@@ -156,6 +156,10 @@ def write_3mf(name, triangles, painted, bed_size):
         obj = SubElement(config, 'object', id='2')
         for key, value in OBJECT_SETTINGS.items():
             SubElement(obj, 'metadata', key=key, value=value)
+        if name != 'adapter-body-split-front':
+            # The adapter itself sits below most of the painted dovetail.
+            # Allow those supports to start on the model.
+            SubElement(obj, 'metadata', key='support_on_build_plate_only', value='0')
         SubElement(obj, 'part', id='1', subtype='normal_part')
         archive.writestr('Metadata/model_settings.config', tostring(config, encoding='utf-8'))
     return output.getvalue()
