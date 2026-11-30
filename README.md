@@ -13,6 +13,18 @@ The ZIP contains six printable STLs at its root, matching STEP solids under
 `step/`, and three PNG views per part under `previews/`. Previous builds are
 available in the [release history](https://github.com/theosherman/SurronSeatAdapter/releases).
 
+## 3MFs with painted supports
+
+The ZIP includes an oriented 3MF for each adapter variant under `3mf/`.
+Import one onto the matching bed using your printer and filament profiles in
+OrcaSlicer or Bambu Studio. The 3MF requests automatic Tree Hybrid supports,
+a 10 mm outer part brim, and a 6 mm tree brim. Painted enforcers supplement
+automatic supports at the dovetail, high screen wall, seat shoulder, screw-hole
+crowns, rear notch lip, and the overhanging lips of the AirTag recess.
+The full adapter and rear half allow supports to start on the model so they
+can reach the dovetail. Verify the object settings and brim clearance in the
+sliced preview.
+
 ## Two-piece printing variant
 
 Use the split front and rear STLs with one top butterfly key, two copies of the
