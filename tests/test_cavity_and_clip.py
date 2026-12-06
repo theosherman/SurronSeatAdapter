@@ -26,7 +26,7 @@ class CavityAndClipTests(unittest.TestCase):
         old_grip=Compound(old_grip) if isinstance(old_grip,list) else old_grip
         new_grip=Compound(new_grip) if isinstance(new_grip,list) else new_grip
         self.assertLess(old_grip.cut(new_grip).volume,.001)
-        self.assertAlmostEqual(new_grip.cut(old_grip).volume, 1075.45, delta=.1)
+        self.assertAlmostEqual(new_grip.cut(old_grip).volume, 691.04, delta=.1)
 
     def test_trunk_has_both_side_walls_and_open_middle(self):
         for y in (45,50,55,60):

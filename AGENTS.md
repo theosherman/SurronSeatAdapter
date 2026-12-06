@@ -20,7 +20,7 @@ The approved 20 mm seat lowering raises the Sherman P scan, front clip, and scre
 
 The approved production latch uses an 18 mm rise at the original face 1–6 datum and preserves the outer tongue length. The outer tongue planes move 0.20 mm toward the rear handle, with the other 5.41 mm of the thickness increase added inward. In the single native side profile, face 2 follows the sloped adapter wall to its lower edge, face 5 follows the approved shallow rearward rise from the side-view mark-up, and face pairs 1–7 and 6–10 have 20 mm normal thickness. The broad rear body face is offset 5 mm away from the adapter mating face, and the full offset carries through the hook. The seated hook intentionally intersects the rear handle scan. The outer tongue edge has a 15 mm fillet. Keep the shared dovetail, separate solid, and nominal mating clearance. The preview labels the hook **Latch tongue**.
 
-The approved front-clip underside ramp is tangent to the rounded rear jaw. The bridge and gusset share this lower profile at the lift boundary. The production clip uses a **29.8 mm bore** on the original axis, reduced from 30.2 mm in the original mount profile. Preserve the upper screen-ramp tangent and the full bore.
+The approved front-clip underside ramp is tangent to the rounded rear jaw. The bridge and gusset share this lower profile at the lift boundary. The production clip uses a **30.0 mm bore** on the original axis, reduced from 30.2 mm in the original mount profile. Preserve the upper screen-ramp tangent and the full bore.
 
 The approved suspension adjuster clearance uses a 30° underside draft on the original mirrored seat shoulders. Preserve the outer seat-contact edge and full shoulder span.
 

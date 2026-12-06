@@ -13,7 +13,7 @@ class GeometryTests(unittest.TestCase):
         from build123d import GeomType
         body = build_master(imprint=False)
         arcs = [e for e in body.edges() if e.geom_type == GeomType.CIRCLE
-                and abs(e.radius-14.9)<1e-6]
+                and abs(e.radius-15.0)<1e-6]
         self.assertTrue(arcs)
         self.assertAlmostEqual(min(edge.bounding_box().min.X for edge in arcs), -49.4, places=6)
         self.assertAlmostEqual(max(edge.bounding_box().max.X for edge in arcs), 49.4, places=6)
