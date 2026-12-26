@@ -39,8 +39,9 @@ flowchart TD
   finished --> imprint
   imprint --> parent[Adapter Body: one finished master solid]
   parent --> derived[Live associative child copy]
-  derived --> split[Split at placed Y=37 mm]
-  split --> connectors[Three shoulder and cavity-wall recesses]
+  derived --> split[Split at Y=37 mm with mirrored shoulder teeth]
+  split --> grooves[Allow 0.10 mm on the front groove faces]
+  grooves --> connectors[One top and two cavity-wall recesses]
   connectors --> child[Adapter Body Split: two printable solids]
 ```
 
@@ -168,6 +169,20 @@ maximum = ( 103.881040103,  243.801132307,  34.509460449) mm
 The transform was recovered from the Fusion component's local geometry and occurrence transform. [align-source.mjs](../reference/wheel/align-source.mjs) reproduces it during [explicit wheel preparation](WHEEL-REFERENCE-PREPARATION.md#sherman-p-body-only-fit-preparation). Routine builds use the checked-in prepared body BREP. The adapter imprint has zero added clearance.
 
 ## Linked printing child
+
+### Production shoulder joint
+
+At placed Y = 37 mm, [split_adapter.py](../split_adapter.py) follows the
+lower shoulder edge in the split section. Each rear tooth runs parallel to
+that edge, 5.5 mm above it measured perpendicular to the edge. The tooth
+projects 2.50 mm forward, tapering from 6.55 mm to 1.64 mm wide. Its inner
+end runs from |X| = 16 mm to 19.2 mm. The roof trims the outer end.
+
+The nominal split partitions the master before any material is removed.
+Only the front grooves receive 0.10 mm of clearance measured normal to
+each slope, the tapered end and the crest. This puts the floor 2.60 mm
+deep while the flat faces meet at Y = 37 mm. The butterfly pockets retain
+their original positions and fit.
 
 ### Historical Fusion split plane
 

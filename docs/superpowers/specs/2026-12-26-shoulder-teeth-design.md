@@ -24,7 +24,7 @@ measured across the tooth. Project 2.50 mm toward the front. The inner end
 tapers from |X| = 16 mm at the base to 19.2 mm at the crest. Let the roof
 trim the outer end, giving a crest about 25.3 mm long.
 
-## Proposed fit
+## Approved fit
 
 Enlarge only the front grooves. With the flat faces seated at Y = 37 mm,
 leave **0.10 mm between each pair of opposing tooth and groove faces**,
