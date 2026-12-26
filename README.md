@@ -28,8 +28,11 @@ sliced preview.
 ## Two-piece printing variant
 
 Use the split front and rear STLs with one top butterfly key, two copies of the
-cavity key, and the separate latch. The keys have 1 mm fillets on every edge
-and match the recess sidewalls with zero nominal CAD clearance. The full
+cavity key, and the separate latch. Dry-fit the two long rear shoulder teeth
+into the front grooves before gluing. The grooves allow 0.10 mm clearance
+at each tooth face. Push the halves together until the flat faces touch.
+The keys have 1 mm fillets on every edge and match the recess sidewalls
+with zero nominal CAD clearance. The full
 adapter STL is the one-piece alternative. In the release ZIP, the three
 adapter STLs sit on the right-hand print face at Z=0, with each rotated to
 minimize the square bed size it needs. The full adapter targets a 420 mm bed.

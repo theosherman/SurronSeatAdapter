@@ -1,8 +1,9 @@
 """Export the two-piece printing child from the completed master STEP."""
 from argparse import ArgumentParser
+from math import hypot
 from pathlib import Path
 
-from build123d import Axis, Face, Keep, Plane, Solid, Vector, Wire, export_step, import_step
+from build123d import Axis, Face, GeomType, Keep, Plane, Solid, Vector, Wire, export_step, import_step
 
 from adapter_profiles import SKETCHES
 from coordinates import ADAPTER_TRANSLATION_MM
@@ -11,6 +12,8 @@ from measure import volume
 
 
 SPLIT_Y_MM = 37.0
+TOOTH_DEPTH_MM = 2.50
+TOOTH_CLEARANCE_MM = 0.10
 TOP_POCKET_DEPTH_MM = 12.8
 CAVITY_POCKET_DEPTH_MM = 6.8
 RECESS_RIM_RADIUS_MM = 1.0
@@ -76,10 +79,39 @@ def connector_tools(plane, rim_radius=0):
     return tools
 
 
-def build_split(master):
-    plane = split_plane()
-    sides = master.split(plane, keep=Keep.BOTH)
-    halves = sorted((solid for side in sides if side for solid in side.solids()),
+def shoulder_tooth(edge, clearance=0):
+    """Loft a slim tooth, or its matching groove, along the right shoulder."""
+    origin = edge.center()
+    direction = edge.tangent_at()
+    rise = direction.Z / direction.X
+    base_width, crest_width = 6.55, 1.64
+    base_x, crest_x = 16, 19.2
+    taper = (base_width - crest_width) / (2 * TOOTH_DEPTH_MM)
+    end_slope = (crest_x - base_x) / TOOTH_DEPTH_MM
+
+    def section(depth):
+        # Offset the inclined planes by clearance along their own normals.
+        half = base_width / 2 - depth * taper + clearance * hypot(1, taper)
+        start = base_x + depth * end_slope - clearance * hypot(1, end_slope)
+        # Measure the 5.5 mm center offset and width perpendicular to the edge.
+        return Wire.make_polygon([
+            (x, SPLIT_Y_MM - depth,
+             origin.Z + (x - origin.X) * rise + (5.5 + offset) * hypot(1, rise))
+            for x, offset in ((start, -half), (51, -half), (51, half), (start, half))
+        ])
+
+    return Solid.make_loft([section(0), section(TOOTH_DEPTH_MM + clearance)], ruled=True)
+
+
+def split_shoulders(master):
+    """Partition at the nominal tooth surfaces before relieving the front grooves."""
+    edge, = (e for e in master.intersect(split_plane()).edges()
+             if e.geom_type == GeomType.LINE and e.bounding_box().min.X > 0
+             and e.bounding_box().size.X > 20)
+    tooth = shoulder_tooth(edge)
+    stock = Solid.make_box(300, 330, 300, Plane((-150, SPLIT_Y_MM, -150)))
+    tool = stock.fuse(tooth, tooth.mirror(Plane.YZ))
+    halves = sorted(master.split(tool.shell(), keep=Keep.ALL).solids(),
                     key=lambda solid: solid.center().Y)
     master_volume = volume(master)
     partition_error = abs(sum(volume(half) for half in halves) - master_volume)
@@ -88,7 +120,14 @@ def build_split(master):
     if (len(halves) != 2 or not all(half.is_valid for half in halves)
             or partition_error > max(0.1, master_volume * 2e-6)):
         raise ValueError('Split did not partition the master into two solids')
-    tools = connector_tools(plane, rim_radius=RECESS_RIM_RADIUS_MM)
+    front, rear = halves
+    groove = shoulder_tooth(edge, TOOTH_CLEARANCE_MM)
+    return front.cut(groove, groove.mirror(Plane.YZ)), rear
+
+
+def build_split(master):
+    halves = split_shoulders(master)
+    tools = connector_tools(split_plane(), rim_radius=RECESS_RIM_RADIUS_MM)
     for name, half in zip(('front', 'rear'), halves):
         for connector_name, tool in tools:
             cut = half.cut(tool)

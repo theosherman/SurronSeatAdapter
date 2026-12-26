@@ -1,13 +1,55 @@
-"""Regression checks for the split adapter's butterfly recesses."""
+"""Regression checks for the shoulder joint and butterfly recesses."""
 import unittest
 from pathlib import Path
 
-from build123d import GeomType, Keep, Vector, import_step
+from build123d import GeomType, Vector, import_step
 
-from split_adapter import build_split, connector_tools, split_plane
+from split_adapter import build_split, connector_tools, split_plane, split_shoulders
 
 
 class SplitAdapterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.master = import_step(Path(__file__).resolve().parents[1] / 'exports/adapter-body.step')
+        cls.halves = dict(build_split(cls.master))
+
+    def test_long_teeth_and_normal_groove_clearance(self):
+        def joint_faces(half, side):
+            return [f for f in half.faces() if side * f.center().X > 15
+                    and 34.39 < f.center().Y < 36.999 and abs(f.normal_at().Y) > .5]
+
+        for side in (-1, 1):
+            teeth = joint_faces(self.halves['rear'], side)
+            grooves = joint_faces(self.halves['front'], side)
+            self.assertEqual(len(teeth), 4)
+            self.assertEqual(len(grooves), 4)
+            crest = min(teeth, key=lambda f: f.center().Y)
+            self.assertAlmostEqual(crest.center().Y, 37 - 2.50)
+            self.assertAlmostEqual(min(f.center().Y for f in grooves), 37 - 2.60)
+            edges = sorted(crest.edges(), key=lambda e: e.length)[-2:]
+            self.assertAlmostEqual(sum(e.length for e in edges) / 2, 25.3, delta=.1)
+            self.assertAlmostEqual(edges[0].distance_to(edges[1]), 1.64, delta=.005)
+            direction = edges[0].tangent_at()
+            self.assertAlmostEqual(side * direction.Z / direction.X, .58918, places=4)
+            self.assertAlmostEqual(min(side * v.X for v in crest.vertices()), 19.2)
+            for tooth in teeth:
+                normal = tooth.normal_at()
+                groove, = [g for g in grooves if normal.dot(g.normal_at()) < -.999999]
+                self.assertAlmostEqual((groove.center() - tooth.center()).dot(normal),
+                                       .10, places=6)
+
+    def test_seated_flats_and_two_axis_alignment(self):
+        front, rear = self.halves['front'], self.halves['rear']
+        for half in (front, rear):
+            self.assertTrue(half.is_valid)
+            self.assertEqual(len(half.solids()), 1)
+            self.assertTrue(any(f.area > 100 and abs(f.center().Y - 37) < 1e-6
+                                and abs(f.normal_at().Y) > .999999 for f in half.faces()))
+        self.assertFalse(front.intersect(rear))
+        for shift in ((.25, 0, 0), (-.25, 0, 0), (0, 0, .25), (0, 0, -.25)):
+            with self.subTest(shift=shift):
+                self.assertTrue(front.intersect(rear.translate(shift)))
+
     def test_top_recess_is_perpendicular_to_its_opening(self):
         seam = split_plane()
         tool = dict(connector_tools(seam))['top']
@@ -20,18 +62,18 @@ class SplitAdapterTests(unittest.TestCase):
         self.assertAlmostEqual(sweep.cross(mouth.normal_at()).length, 0.0, places=6)
 
     def test_each_half_has_only_the_top_and_two_equal_cavity_recesses(self):
-        master = import_step(Path(__file__).resolve().parents[1] / 'exports/adapter-body.step')
+        master = self.master
         seam = split_plane()
         self.assertAlmostEqual(seam.origin.Y, 37.0)
         self.assertAlmostEqual(abs(seam.z_dir.Y), 1.0)
-        uncut = sorted(master.split(seam, keep=Keep.BOTH), key=lambda part: part.center().Y)
+        uncut = split_shoulders(master)
         tools = dict(connector_tools(seam))
         for name, tool in tools.items():
             if name.startswith('cavity-'):
                 engaged_volume = sum(s.volume for s in master.intersect(tool).solids())
                 self.assertAlmostEqual(engaged_volume, tool.volume, delta=0.01, msg=name)
 
-        for bare, (name, finished) in zip(uncut, build_split(master), strict=True):
+        for bare, (name, finished) in zip(uncut, self.halves.items(), strict=True):
             with self.subTest(half=name):
                 rounded = dict(connector_tools(seam, rim_radius=1.0))
                 nominal_volume = sum(sum(s.volume for s in bare.intersect(tool).solids())
