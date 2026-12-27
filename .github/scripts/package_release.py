@@ -8,7 +8,7 @@ from PIL import Image
 from build123d import GeomType, import_step
 
 from scripts.print_orientation import orient_for_print
-from scripts.support_3mf import support_regions, write_3mf
+from scripts.support_3mf import latch_3mf, split_support_strip, support_regions, write_3mf
 from scripts.validate_mesh import inspect_stl
 
 PARTS = (
@@ -100,7 +100,7 @@ def oriented_stl(stl, solid, triangles, bed_size):
     print(f'{stl.name}: {width:.2f} × {depth:.2f} mm on a {bed_size} mm bed, '
           f'{height:.2f} mm tall', flush=True)
     with stl.open('rb') as source:
-        return source.read(84) + triangles.tobytes()
+        return source.read(84) + triangles.tobytes(), rotation, translation
 
 
 def main():
@@ -122,7 +122,10 @@ def main():
                 mesh = triangles['vertices'].astype(float)
                 if part in ADAPTER_BEDS:
                     bed_size = ADAPTER_BEDS[part]
-                    release.writestr(stl.name, oriented_stl(stl, solid, triangles, bed_size))
+                    data, rotation, translation = oriented_stl(stl, solid, triangles, bed_size)
+                    release.writestr(stl.name, data)
+                    if part != 'adapter-body-split-front':
+                        mesh = split_support_strip(mesh, triangles['vertices'][:, :, 2].astype(float))
                     regions = support_regions(mesh, part)
                     area = np.linalg.norm(np.cross(mesh[:, 1] - mesh[:, 0],
                                                    mesh[:, 2] - mesh[:, 0]), axis=1) / 2
@@ -132,11 +135,13 @@ def main():
                             raise ValueError(f'{part} lost its {region} support paint')
                         print(f'{part} {region}: {painted_area:.1f} mm² painted', flush=True)
                     release.writestr(f'3mf/{part}.3mf', write_3mf(
-                        part, triangles['vertices'], np.logical_or.reduce(tuple(regions.values())),
+                        part, mesh @ rotation + translation, np.logical_or.reduce(tuple(regions.values())),
                         bed_size,
                     ))
                 else:
                     release.write(stl, stl.name)
+                    if part == 'latch':
+                        release.writestr('3mf/latch.3mf', latch_3mf(mesh, 256))
                 release.write(step, f'step/{step.name}')
                 for name, direction in VIEWS:
                     release.writestr(f'previews/{part}/{name}.png', render(mesh, direction))

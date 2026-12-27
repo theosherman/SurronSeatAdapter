@@ -33,6 +33,49 @@ RELATIONSHIPS = (
 )
 
 
+def split_support_strip(triangles, height, boundary=1.5):
+    """Cut the mesh at one layer boundary, sharing cuts across adjacent facets."""
+    below = height < boundary
+    crossing = below.any(axis=1) & ~below.all(axis=1)
+    pieces = [triangles[~crossing]]
+    # Rotate each crossing triangle so A is alone on its side of the cut.
+    for triangle, levels, low in zip(triangles[crossing], height[crossing], below[crossing]):
+        first = np.flatnonzero(low == (low.sum() == 1))[0]
+        a, b, c = np.roll(triangle, -first, axis=0)
+        ha, hb, hc = np.roll(levels, -first)
+
+        def cut(point, level):
+            # Always interpolate from the low end for identical shared vertices.
+            if ha < level:
+                return a + (point - a) * ((boundary - ha) / (level - ha))
+            return point + (a - point) * ((boundary - level) / (ha - level))
+
+        ab, ac = cut(b, hb), cut(c, hc)
+        pieces.append([[a, ab, ac], [ab, b, c], [ab, c, ac]])
+    return np.concatenate(pieces)
+
+
+def latch_3mf(triangles, bed_size):
+    """Print on the right cheek and enforce the high dovetail entrance."""
+    from scripts.print_orientation import orient_for_print
+
+    rotation, translation = orient_for_print(
+        triangles.reshape(-1, 3), (1, 0, 0), 55, bed_size,
+    )
+    # The 9 mm sloping wall runs from X=-10.115 to -14.619.
+    # Its outer 3 mm spans 1.5 mm along X.
+    mesh = split_support_strip(triangles, -triangles[:, :, 0], boundary=11.615)
+    x = mesh[:, :, 0].mean(axis=1)
+    normals = np.cross(mesh[:, 1] - mesh[:, 0], mesh[:, 2] - mesh[:, 0])
+    painted = (
+        (-11.615 < x) & (x < -10.1)
+        & (normals @ np.array([.866, .255, -.430]) > .999 * np.linalg.norm(normals, axis=1))
+    )
+    if not painted.any():
+        raise ValueError('Latch lost its dovetail entrance support paint')
+    return write_3mf('latch', mesh @ rotation + translation, painted, bed_size)
+
+
 def support_regions(triangles, part):
     """Select facets by the placed CAD datums, independent of STL yaw and indexing."""
     centers = triangles.mean(axis=1)
@@ -60,6 +103,22 @@ def support_regions(triangles, part):
         (45.5 < x) & (x < 51.1) & (-12 < y) & (y < 69)
         & (38 < z) & (z < 58) & (print_height < 13.5)
     )
+    if part != 'adapter-body-split-front':
+        # The outer side turns inward at Y=126. Follow both side faces
+        # from the bed up to the 1.5 mm mesh cut, including the rounded bend.
+        regions['rear side lip'] = (
+            (x > 54.9) & (109.75 < y) & (y < 140) & (print_height < 1.5)
+            & (normals[:, 0] > .5 * lengths) & (abs(normals[:, 2]) < .001 * lengths)
+        )
+    if part == 'adapter-body-split-rear':
+        # Lower entrance round of the high cavity key slot, up to the
+        # inside turn. Follow the 1 mm radius as the slot widens rearward.
+        slope = 2.75 / 15
+        lip_z = 20.25 - slope * (y - 37) - np.hypot(1, slope)
+        regions['cavity key lower lip'] = (
+            (-13 < x) & (x < -12) & (37 < y) & (y < 52)
+            & (abs(z - lip_z) < 1.1) & (normals[:, 0] > 0) & (normals[:, 2] > 0)
+        )
     if part != 'adapter-body-split-front':
         # Broad paint on both stretches of the bed-facing dovetail flank.
         regions['dovetail'] = (
