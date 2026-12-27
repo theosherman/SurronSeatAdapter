@@ -70,6 +70,19 @@ class Support3mfTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_dovetail(mesh, damaged)
 
+    def test_bore_wall_beyond_rail_does_not_cover_a_gap(self):
+        def point(y, depth):
+            return [7, y, 31.702 + .593913 * (y - 147.526) - depth]
+
+        mesh = np.array([
+            [point(147.526, 4), point(182, 4), point(182, 3)],
+            [point(185, 4), point(261, 4), point(185, 3)],
+            # The bore facet reaches Y=190 but leaves the rail before Y=182.
+            [point(178, 2), point(190, -10), point(178, 1)],
+        ])
+        with self.assertRaisesRegex(ValueError, 'gap at Y=182'):
+            validate_dovetail(mesh, np.ones(3, dtype=bool))
+
     def test_airtag_paint_targets_overhanging_opening_walls(self):
         floor = [[-15, 104, 57.13], [-14, 104, 57.13], [-14, 105, 57.34]]
         round_lip = [[-16, 104, 65], [-16, 105, 65], [-16, 104, 66]]

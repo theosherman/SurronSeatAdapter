@@ -37,11 +37,28 @@ RELATIONSHIPS = (
 )
 
 
+def _rail_depth(triangles):
+    return ((triangles[:, :, 1] - 147.526474) * .51064223
+            - (triangles[:, :, 2] - 31.702072) * .85979330)
+
+
 def validate_dovetail(triangles, painted):
-    """The projected painted intervals must cover the rail from root to tip."""
-    ys = triangles[painted, :, 1]
+    """Project only the part of each painted facet inside the 8 mm rail."""
+    facets = triangles[painted]
+    intervals = []
+    for ys, depths in zip(facets[:, :, 1], _rail_depth(facets)):
+        # The clipped polygon consists of inside vertices and edge crossings.
+        clipped = [y for y, d in zip(ys, depths) if 0 <= d <= 8]
+        for i in range(3):
+            a, b = depths[i - 1], depths[i]
+            for limit in (0, 8):
+                if min(a, b) < limit < max(a, b):
+                    t = (limit - a) / (b - a)
+                    clipped.append(ys[i - 1] + t * (ys[i] - ys[i - 1]))
+        if clipped:
+            intervals.append((min(clipped), max(clipped)))
     covered = 147.526
-    for start, end in sorted(zip(ys.min(axis=1), ys.max(axis=1))):
+    for start, end in sorted(intervals):
         if start > covered + .01:
             break
         covered = max(covered, end)
@@ -79,8 +96,7 @@ def support_regions(triangles, part):
     if part != 'adapter-body-split-front':
         # The 8 mm rail follows the sloping latch datum. Use vertex depths
         # because the curved screw opening has facets spanning past its root.
-        depth = ((triangles[:, :, 1] - 147.526474) * .51064223
-                 - (triangles[:, :, 2] - 31.702072) * .85979330)
+        depth = _rail_depth(triangles)
         regions['dovetail'] = (
             (x > 0) & (x < 15) & (y > 147.5)
             & (depth.max(axis=1) > .01) & (depth.min(axis=1) < 7.99)
