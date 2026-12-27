@@ -5,10 +5,30 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from scripts.support_3mf import plate_offset, support_regions, write_3mf
+from scripts.support_3mf import plate_offset, support_regions, validate_dovetail, write_3mf
 
 
 class Support3mfTests(unittest.TestCase):
+    def test_dovetail_coverage(self):
+        # Three bed-facing patches, including the screw opening and rounded end.
+        def patch(x, start, end):
+            def point(y, depth):
+                return [x, y, 31.702 + .593913 * (y - 147.526) - depth]
+            return [point(start, 4), point(end, 4), point(start, 3)]
+
+        mesh = np.array([patch(12, 147.526, 178), patch(6, 178, 193),
+                         patch(12, 193, 259.76), patch(11, 259.76, 261),
+                         patch(20, 200, 220), patch(12, 193, 259)[::-1]])
+        for part in ('adapter-body', 'adapter-body-split-rear'):
+            mask = support_regions(mesh, part)['dovetail']
+            np.testing.assert_array_equal(mask, [1, 1, 1, 1, 0, 0])
+            validate_dovetail(mesh, mask)
+            for missing in range(4):
+                damaged = mask.copy()
+                damaged[missing] = False
+                with self.assertRaises(ValueError):
+                    validate_dovetail(mesh, damaged)
+
     def test_airtag_paint_targets_overhanging_opening_walls(self):
         floor = [[-15, 104, 57.13], [-14, 104, 57.13], [-14, 105, 57.34]]
         round_lip = [[-16, 104, 65], [-16, 105, 65], [-16, 104, 66]]

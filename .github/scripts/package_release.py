@@ -8,7 +8,7 @@ from PIL import Image
 from build123d import GeomType, import_step
 
 from scripts.print_orientation import orient_for_print
-from scripts.support_3mf import support_regions, write_3mf
+from scripts.support_3mf import support_regions, validate_dovetail, write_3mf
 from scripts.validate_mesh import inspect_stl
 
 PARTS = (
@@ -124,6 +124,8 @@ def main():
                     bed_size = ADAPTER_BEDS[part]
                     release.writestr(stl.name, oriented_stl(stl, solid, triangles, bed_size))
                     regions = support_regions(mesh, part)
+                    if 'dovetail' in regions:
+                        validate_dovetail(mesh, regions['dovetail'])
                     area = np.linalg.norm(np.cross(mesh[:, 1] - mesh[:, 0],
                                                    mesh[:, 2] - mesh[:, 0]), axis=1) / 2
                     for region, selected in regions.items():

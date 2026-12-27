@@ -33,6 +33,18 @@ RELATIONSHIPS = (
 )
 
 
+def validate_dovetail(triangles, painted):
+    """The projected painted intervals must cover the rail from root to tip."""
+    ys = triangles[painted, :, 1]
+    covered = 147.526
+    for start, end in sorted(zip(ys.min(axis=1), ys.max(axis=1))):
+        if start > covered + .01:
+            break
+        covered = max(covered, end)
+    if covered < 260.99:
+        raise ValueError(f'Dovetail support gap at Y={covered:.3f} mm')
+
+
 def support_regions(triangles, part):
     """Select facets by the placed CAD datums, independent of STL yaw and indexing."""
     centers = triangles.mean(axis=1)
@@ -61,10 +73,14 @@ def support_regions(triangles, part):
         & (38 < z) & (z < 58) & (print_height < 13.5)
     )
     if part != 'adapter-body-split-front':
-        # Broad paint on both stretches of the bed-facing dovetail flank.
+        # The 8 mm rail follows the sloping latch datum. Use vertex depths
+        # because the curved screw opening has facets spanning past its root.
+        depth = ((triangles[:, :, 1] - 147.526474) * .51064223
+                 - (triangles[:, :, 2] - 31.702072) * .85979330)
         regions['dovetail'] = (
-            (x > 9.9) & (x < 15) & (y > 147) & (z < 100)
-            & facing((.866, -.255, .430))
+            (x > 0) & (x < 15) & (y > 147.5)
+            & (depth.max(axis=1) > .01) & (depth.min(axis=1) < 7.99)
+            & (normals @ down > .001 * lengths)
         )
 
     if part != 'adapter-body-split-rear':
