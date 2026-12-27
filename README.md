@@ -15,15 +15,47 @@ available in the [release history](https://github.com/theosherman/SurronSeatAdap
 
 ## 3MFs with painted supports
 
-The ZIP includes an oriented 3MF for each adapter variant under `3mf/`.
-Import one onto the matching bed using your printer and filament profiles in
-OrcaSlicer or Bambu Studio. The 3MF requests automatic Tree Hybrid supports,
-a 10 mm outer part brim, and a 6 mm tree brim. Painted enforcers supplement
-automatic supports at the dovetail, high screen wall, seat shoulder, screw-hole
-crowns, rear notch lip, and the overhanging lips of the AirTag recess.
-The full adapter and rear half allow supports to start on the model so they
-can reach the dovetail. Verify the object settings and brim clearance in the
-sliced preview.
+Choose one of the two projects under `3mf/` in the release ZIP.
+
+### Split adapter in Bambu Studio
+
+Open `adapter-body-split.3mf` as a project to keep all four plates. It targets
+a P3C with a 0.4 mm nozzle, 0.20 mm layers and a 256 mm square bed. Select
+your printer and map the two material slots to your own PLA and TPU profiles
+before slicing. Check both slots, especially the TPU slot after a printer
+change. The project leaves filament presets and temperatures to you.
+
+| Plate | Parts | Material | Walls | Gyroid infill |
+| --- | --- | --- | ---: | ---: |
+| 1 | Front half | PLA | 4 | 25% |
+| 2 | Rear half | PLA | 3 | 15% |
+| 3 | One top key at 99% and two cavity keys at 99.5% each | PLA | 4 | 25% |
+| 4 | Latch on its side with automatic supports | TPU | 4 | 25% |
+
+Print plates 1–3 with PLA, then load TPU for plate 4. Each plate uses
+one material, including supports. For 95A TPU on a P3C, see the
+[TPU bypass feed guide](https://wiki.bambulab.com/en/p3c/manual/tpu-printing-guide).
+The connector scales are already applied in this project. The standalone
+STLs and STEP files retain nominal dimensions.
+
+### Full adapter in OrcaSlicer
+
+Open `adapter-body.3mf` with your Neptune 4 Max or equivalent 420 mm bed
+and local process and filament profiles. It contains only the full body.
+Print the separate latch in TPU.
+
+### Check the sliced preview
+
+The adapter parts request automatic Tree Hybrid supports, a 10 mm outer
+brim and a 6 mm tree brim. Check bed clearance, especially on the split
+front. Support paint covers the high screen wall, shoulder, screw-hole
+crowns, rear notch lip and AirTag opening where present. On the rear half
+and full body, keep supports allowed to start on the model. Check the
+underside of the dovetail from root to tip, including the screw opening.
+
+GitHub Actions publishes the ZIP on updates to main. For MakerWorld,
+test-print all four plates, photograph the results, then save the tested
+project in Bambu Studio and upload the print profile manually.
 
 ## Two-piece printing variant
 

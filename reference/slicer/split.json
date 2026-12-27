@@ -1,0 +1,36 @@
+{
+  "project": {
+    "printer_model": "Bambu Lab P3C",
+    "printer_settings_id": "Bambu Lab P3C 0.4 nozzle",
+    "printer_variant": "0.4",
+    "nozzle_diameter": ["0.4"],
+    "printable_area": ["0x0", "256x0", "256x256", "0x256"],
+    "printable_height": "260",
+    "print_settings_id": "0.20mm Standard @BBL P3C",
+    "layer_height": "0.2",
+    "filament_type": ["PLA", "TPU"],
+    "filament_settings_id": ["", ""],
+    "filament_start_gcode": ["", ""],
+    "filament_end_gcode": ["", ""],
+    "filament_is_support": ["0", "0"],
+    "filament_diameter": ["1.75", "1.75"],
+    "bed_exclude_area": [],
+    "filament_colour": ["#52A8AC", "#666666"],
+    "support_filament": "0",
+    "support_interface_filament": "0",
+    "enable_prime_tower": "0"
+  },
+  "plates": [
+    {"name": "Front - PLA", "material": "PLA", "walls": 4, "gyroid": "25%",
+     "parts": {"adapter-body-split-front": {}}},
+    {"name": "Rear - PLA", "material": "PLA", "walls": 3, "gyroid": "15%",
+     "parts": {"adapter-body-split-rear": {}}},
+    {"name": "Butterflies - PLA", "material": "PLA", "walls": 4, "gyroid": "25%",
+     "parts": {
+       "butterfly-key-top": {"scale": 0.99, "offsets": [-25]},
+       "butterfly-key-cavity": {"scale": 0.995, "offsets": [15, 40]}
+     }},
+    {"name": "Latch - TPU", "material": "TPU", "walls": 4, "gyroid": "25%",
+     "parts": {"latch": {}}}
+  ]
+}

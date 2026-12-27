@@ -8,7 +8,7 @@ from PIL import Image
 from build123d import GeomType, import_step
 
 from scripts.print_orientation import orient_for_print
-from scripts.support_3mf import support_regions, validate_dovetail, write_3mf
+from scripts.support_3mf import support_regions, validate_dovetail, write_3mf, write_split_3mf
 from scripts.validate_mesh import inspect_stl
 
 PARTS = (
@@ -103,10 +103,26 @@ def oriented_stl(stl, solid, triangles, bed_size):
         return source.read(84) + triangles.tobytes()
 
 
+def latch_on_side(solid, mesh):
+    """Rest the broad tapered right side on the bed, leaving the hook in profile."""
+    side = max((face for face in solid.faces()
+                if face.geom_type == GeomType.PLANE and face.normal_at().X > .9),
+               key=lambda face: face.area)
+    up = -np.array(tuple(side.normal_at()))
+    across = np.cross((0, 0, 1), up)
+    across /= np.linalg.norm(across)
+    placed = mesh @ np.column_stack((across, np.cross(up, across), up))
+    low, high = placed.min(axis=(0, 1)), placed.max(axis=(0, 1))
+    if abs(low[2] + side.center().dot(side.normal_at())) > .001:
+        raise ValueError('Latch side is not on the print plane')
+    return placed - np.r_[(low[:2] + high[:2]) / 2, low[2]]
+
+
 def main():
     exports = Path(__file__).resolve().parents[2] / 'exports'
     output = exports / 'SurronSeatAdapter.zip'
     staging = output.with_suffix('.zip.tmp')
+    meshes, paints = {}, {}
     try:
         with ZipFile(staging, 'w', ZIP_DEFLATED) as release:
             for part in PARTS:
@@ -133,16 +149,22 @@ def main():
                         if painted_area < 1:
                             raise ValueError(f'{part} lost its {region} support paint')
                         print(f'{part} {region}: {painted_area:.1f} mm² painted', flush=True)
-                    release.writestr(f'3mf/{part}.3mf', write_3mf(
-                        part, triangles['vertices'], np.logical_or.reduce(tuple(regions.values())),
-                        bed_size,
-                    ))
+                    painted = np.logical_or.reduce(tuple(regions.values()))
+                    if part == 'adapter-body':
+                        full = write_3mf(part, triangles['vertices'], painted, bed_size)
+                        release.writestr('3mf/adapter-body.3mf', full)
+                    else:
+                        meshes[part] = triangles['vertices']
+                        paints[part] = painted
                 else:
                     release.write(stl, stl.name)
+                    meshes[part] = latch_on_side(solid, mesh) if part == 'latch' else mesh
                 release.write(step, f'step/{step.name}')
                 for name, direction in VIEWS:
                     release.writestr(f'previews/{part}/{name}.png', render(mesh, direction))
                 print(f'Packaged {part}', flush=True)
+            split = write_split_3mf(meshes, paints)
+            release.writestr('3mf/adapter-body-split.3mf', split)
         staging.replace(output)
     finally:
         staging.unlink(missing_ok=True)

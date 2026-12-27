@@ -1,3 +1,4 @@
+import json
 import unittest
 from io import BytesIO
 from xml.etree import ElementTree as ET
@@ -5,10 +6,50 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from scripts.support_3mf import plate_offset, support_regions, validate_dovetail, write_3mf
+from scripts.support_3mf import (plate_offset, support_regions, validate_dovetail, write_3mf,
+                                 write_split_3mf)
 
 
 class Support3mfTests(unittest.TestCase):
+    def test_split_project(self):
+        names = ['adapter-body-split-front', 'adapter-body-split-rear',
+                 'butterfly-key-top', 'butterfly-key-cavity', 'latch']
+        mesh = np.array([[[-3., 0, 0], [3, 0, 0], [0, 4, 1]]])
+        meshes = dict.fromkeys(names, mesh)
+        paints = dict.fromkeys(names[:2], np.array([True]))
+        data = write_split_3mf(meshes, paints)
+        with ZipFile(BytesIO(data)) as archive:
+            config = ET.fromstring(archive.read('Metadata/model_settings.config'))
+            project = json.loads(archive.read('Metadata/project_settings.config'))
+            model = ET.fromstring(archive.read('3D/3dmodel.model'))
+        self.assertEqual(project['filament_type'], ['PLA', 'TPU'])
+        self.assertEqual(project['filament_settings_id'], ['', ''])
+        self.assertEqual(project['filament_start_gcode'], ['', ''])
+        self.assertFalse({'filament_vendor', 'nozzle_temperature',
+                          'filament_ids', 'filament_max_volumetric_speed'} & project.keys())
+        plates = config.findall('plate')
+        self.assertEqual([len(p.findall('model_instance')) for p in plates], [1, 1, 3, 1])
+        for i, obj in enumerate(config.findall('object')):
+            options = {m.get('key'): m.get('value') for m in obj.findall('metadata')}
+            self.assertEqual(options['name'], names[i])
+            self.assertEqual(options['extruder'], '2' if i == 4 else '1')
+            self.assertEqual(options['wall_loops'], '3' if i == 1 else '4')
+            self.assertEqual(options['sparse_infill_density'], '15%' if i == 1 else '25%')
+            self.assertEqual(options['sparse_infill_pattern'], 'gyroid')
+            self.assertEqual('support_type' in options, i < 2)
+            self.assertEqual(options['enable_support'], '0' if i in (2, 3) else '1')
+        items = model.findall('.//{*}build/{*}item')
+        self.assertEqual(items[3].get('objectid'), items[4].get('objectid'))
+        self.assertNotEqual(items[3].get('transform'), items[4].get('transform'))
+        for item, scale in zip(items, [1, 1, .99, .995, .995, 1], strict=True):
+            matrix = np.fromstring(item.get('transform'), sep=' ')
+            np.testing.assert_allclose(matrix[:9].reshape(3, 3), np.eye(3) * scale)
+        with self.assertRaisesRegex(ValueError, "latch is off plate"):
+            write_split_3mf({**meshes, "latch": mesh + [0, 0, 5]}, paints)
+        for size, reason in [(15, 'overlaps'), (60, 'off plate')]:
+            with self.assertRaisesRegex(ValueError, reason):
+                write_split_3mf({**meshes, names[2]: mesh * size}, paints)
+
     def test_dovetail_coverage(self):
         # Three bed-facing patches, including the screw opening and rounded end.
         def patch(x, start, end):

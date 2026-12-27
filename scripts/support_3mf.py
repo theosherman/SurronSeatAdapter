@@ -1,10 +1,14 @@
 """Write oriented adapter meshes with OrcaSlicer and Bambu Studio support paint."""
+import json
 from io import BytesIO, StringIO
+from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement, tostring
 from xml.sax.saxutils import quoteattr
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
+
+from scripts.validate_3mf import validate_3mf
 
 PART_BRIM_MM = 10
 TREE_BRIM_MM = 6
@@ -139,16 +143,12 @@ def plate_offset(triangles, bed_size):
     return np.clip(bed_size / 2, 1 - low, bed_size - high - 1)
 
 
-def write_3mf(name, triangles, painted, bed_size):
-    """Package indexed geometry and whole-facet enforcers without slicer presets."""
+def _write_mesh(model, mesh_id, triangles, painted):
     vertices, indices = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)
     faces = indices.reshape(-1, 3)
     valid = ((faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2])
              & (faces[:, 2] != faces[:, 0]))
-    model = StringIO()
-    model.write('<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
-                '<resources><object id="1" type="model"><mesh><vertices>\n')
+    model.write(f'<object id="{mesh_id}" type="model"><mesh><vertices>\n')
     for x, y, z in vertices:
         model.write(f'<vertex x="{x:.9g}" y="{y:.9g}" z="{z:.9g}"/>\n')
     model.write('</vertices><triangles>\n')
@@ -156,26 +156,87 @@ def write_3mf(name, triangles, painted, bed_size):
         # 4 encodes an unsplit triangle with enforcer state 1.
         paint = ' paint_supports="4"' if enforce else ''
         model.write(f'<triangle v1="{a}" v2="{b}" v3="{c}"{paint}/>\n')
-    bed_x, bed_y = plate_offset(triangles, bed_size)
-    model.write('</triangles></mesh></object>'
-                f'<object id="2" type="model" name={quoteattr(name)}>'
-                '<components><component objectid="1"/></components></object></resources>'
-                f'<build><item objectid="2" transform="1 0 0 0 1 0 0 0 1 {bed_x:.9g} {bed_y:.9g} 0"/>'
-                '</build></model>')
+    model.write('</triangles></mesh></object>')
+
+
+def _metadata(element, **values):
+    for key, value in values.items():
+        SubElement(element, 'metadata', key=key, value=str(value))
+
+
+def _project(meshes, paints, bed_size, plates, settings=None):
+    model = StringIO()
+    model.write('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">')
+    if settings:
+        # Studio uses the application marker to load project settings and instances.
+        model.write('<metadata name="Application">BambuStudio-02.09.02.65</metadata>'
+                    '<metadata name="BambuStudio:3mfVersion">1</metadata>')
+    model.write('<resources>')
+    config = Element('config')
+    build = Element('build')
+    mesh_id = 1
+    for index, plate in enumerate(plates):
+        if settings:
+            plate_xml = Element('plate')
+            _metadata(plate_xml, plater_id=index + 1, plater_name=plate['name'], locked='false')
+        # Bambu Studio lays four plates out in a 2x2 grid with a 20% gap.
+        origin = np.array([index % 2, -(index // 2)]) * bed_size * 1.2
+        for name, part in plate['parts'].items():
+            triangles = meshes[name]
+            object_id = str(mesh_id + 1)
+            paint = paints.get(name)
+            _write_mesh(model, mesh_id, triangles,
+                        paint if paint is not None else np.zeros(len(triangles), dtype=bool))
+            model.write(f'<object id="{object_id}" type="model" name={quoteattr(name)}>'
+                        f'<components><component objectid="{mesh_id}"/></components></object>')
+            obj = SubElement(config, 'object', id=object_id)
+            if settings:
+                slot = settings['filament_type'].index(plate['material']) + 1
+                _metadata(obj, name=name, extruder=slot, wall_loops=plate['walls'],
+                          sparse_infill_density=plate['gyroid'], sparse_infill_pattern='gyroid')
+            if paint is not None:
+                _metadata(obj, **OBJECT_SETTINGS)
+                if name != 'adapter-body-split-front':
+                    _metadata(obj, support_on_build_plate_only=0)
+                center = plate_offset(triangles, bed_size)
+            else:
+                center = np.full(2, bed_size / 2)
+                _metadata(obj, brim_type='no_brim', enable_support=int(name == 'latch'))
+            SubElement(obj, 'part', id=str(mesh_id), subtype='normal_part')
+            scale = part.get('scale', 1)
+            for instance, dx in enumerate(part.get('offsets', [0])):
+                x, y = origin + center + (dx, 0)
+                transform = f'{scale} 0 0 0 {scale} 0 0 0 {scale} {x:.9g} {y:.9g} 0'
+                SubElement(build, 'item', objectid=object_id, transform=transform)
+                if settings:
+                    _metadata(SubElement(plate_xml, 'model_instance'), object_id=object_id,
+                              instance_id=instance, identify_id=len(build))
+            mesh_id += 2
+        if settings:
+            config.append(plate_xml)
+    model.write('</resources>' + tostring(build, encoding='unicode') + '</model>')
 
     output = BytesIO()
     with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
         archive.writestr('[Content_Types].xml', CONTENT_TYPES)
         archive.writestr('_rels/.rels', RELATIONSHIPS)
         archive.writestr('3D/3dmodel.model', model.getvalue())
-        config = Element('config')
-        obj = SubElement(config, 'object', id='2')
-        for key, value in OBJECT_SETTINGS.items():
-            SubElement(obj, 'metadata', key=key, value=value)
-        if name != 'adapter-body-split-front':
-            # The adapter itself sits below most of the painted dovetail.
-            # Allow those supports to start on the model.
-            SubElement(obj, 'metadata', key='support_on_build_plate_only', value='0')
-        SubElement(obj, 'part', id='1', subtype='normal_part')
         archive.writestr('Metadata/model_settings.config', tostring(config, encoding='utf-8'))
-    return output.getvalue()
+        if settings:
+            archive.writestr('Metadata/project_settings.config', json.dumps(settings))
+    data = output.getvalue()
+    validate_3mf(data, meshes, paints, bed_size)
+    return data
+
+
+def write_3mf(name, triangles, painted, bed_size):
+    """Single adapter with OrcaSlicer support settings and local printer presets."""
+    return _project({name: triangles}, {name: painted}, bed_size, [{'parts': {name: {}}}])
+
+
+def write_split_3mf(meshes, paints):
+    """Use one resource per part and two instances of the cavity key."""
+    template = Path(__file__).resolve().parents[1] / 'reference/slicer/split.json'
+    layout = json.loads(template.read_text())
+    return _project(meshes, paints, 256, layout['plates'], layout['project'])
