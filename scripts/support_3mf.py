@@ -1,10 +1,14 @@
 """Write oriented adapter meshes with OrcaSlicer and Bambu Studio support paint."""
+import json
 from io import BytesIO, StringIO
+from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement, tostring
 from xml.sax.saxutils import quoteattr
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
+
+from scripts.validate_3mf import validate_3mf
 
 PART_BRIM_MM = 10
 FRONT_LIP_START_Y = 26.0
@@ -34,6 +38,35 @@ RELATIONSHIPS = (
 )
 
 
+def _rail_depth(triangles):
+    return ((triangles[:, :, 1] - 147.526474) * .51064223
+            - (triangles[:, :, 2] - 31.702072) * .85979330)
+
+
+def validate_dovetail(triangles, painted):
+    """Project only the part of each painted facet inside the 8 mm rail."""
+    facets = triangles[painted]
+    intervals = []
+    for ys, depths in zip(facets[:, :, 1], _rail_depth(facets)):
+        # The clipped polygon consists of inside vertices and edge crossings.
+        clipped = [y for y, d in zip(ys, depths) if 0 <= d <= 8]
+        for i in range(3):
+            a, b = depths[i - 1], depths[i]
+            for limit in (0, 8):
+                if min(a, b) < limit < max(a, b):
+                    t = (limit - a) / (b - a)
+                    clipped.append(ys[i - 1] + t * (ys[i] - ys[i - 1]))
+        if clipped:
+            intervals.append((min(clipped), max(clipped)))
+    covered = 147.526
+    for start, end in sorted(intervals):
+        if start > covered + .01:
+            break
+        covered = max(covered, end)
+    if covered < 260.99:
+        raise ValueError(f'Dovetail support gap at Y={covered:.3f} mm')
+
+
 def split_support_strip(triangles, height, boundary=1.5):
     """Cut the mesh at one layer boundary, sharing cuts across adjacent facets."""
     below = height < boundary
@@ -56,13 +89,8 @@ def split_support_strip(triangles, height, boundary=1.5):
     return np.concatenate(pieces)
 
 
-def latch_3mf(triangles, bed_size):
-    """Print on the right cheek and enforce the high dovetail entrance."""
-    from scripts.print_orientation import orient_for_print
-
-    rotation, translation = orient_for_print(
-        triangles.reshape(-1, 3), (1, 0, 0), 55, bed_size,
-    )
+def latch_support(triangles):
+    """Split and paint the high dovetail entrance before orienting the latch."""
     # The 9 mm sloping wall runs from X=-10.115 to -14.619.
     # Its outer 3 mm spans 1.5 mm along X.
     mesh = split_support_strip(triangles, -triangles[:, :, 0], boundary=11.615)
@@ -74,7 +102,7 @@ def latch_3mf(triangles, bed_size):
     )
     if not painted.any():
         raise ValueError('Latch lost its dovetail entrance support paint')
-    return write_3mf('latch', mesh @ rotation + translation, painted, bed_size)
+    return mesh, painted
 
 
 def support_regions(triangles, part):
@@ -114,18 +142,22 @@ def support_regions(triangles, part):
     if part in ('adapter-body-split-front', 'adapter-body-split-rear'):
         # Follow the high cavity key's 1 mm lower round as the slot
         # widens away from the seam. Stop short of the front inside turn.
-        slope = 2.75 / 15
-        lip_z = 20.25 - slope * abs(y - 37) - np.hypot(1, slope)
+        # connector_tools centers the cavity key at Z=25 with a 2.75 mm half-waist.
+        slope = (5.5 - 2.75) / 15
+        lip_z = 25 - 2.75 - slope * abs(y - 37) - np.hypot(1, slope)
         start, end = (FRONT_LIP_START_Y, 37) if part == 'adapter-body-split-front' else (37, 52)
         regions['cavity key lower lip'] = (
             (-13 < x) & (x < -12) & (start < y) & (y < end)
             & (abs(z - lip_z) < 1.1) & (normals[:, 0] > 0) & (normals[:, 2] > 0)
         )
     if part != 'adapter-body-split-front':
-        # Broad paint on both stretches of the bed-facing dovetail flank.
+        # The 8 mm rail follows the sloping latch datum. Use vertex depths
+        # because the curved screw opening has facets spanning past its root.
+        depth = _rail_depth(triangles)
         regions['dovetail'] = (
-            (x > 9.9) & (x < 15) & (y > 147) & (z < 100)
-            & facing((.866, -.255, .430))
+            (x > 0) & (x < 15) & (y > 147.5)
+            & (depth.max(axis=1) > .01) & (depth.min(axis=1) < 7.99)
+            & (normals @ down > .001 * lengths)
         )
 
     if part != 'adapter-body-split-rear':
@@ -184,16 +216,12 @@ def plate_offset(triangles, bed_size):
     return np.clip(bed_size / 2, 1 - low, bed_size - high - 1)
 
 
-def write_3mf(name, triangles, painted, bed_size):
-    """Package indexed geometry and whole-facet enforcers without slicer presets."""
+def _write_mesh(model, mesh_id, triangles, painted):
     vertices, indices = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)
     faces = indices.reshape(-1, 3)
     valid = ((faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2])
              & (faces[:, 2] != faces[:, 0]))
-    model = StringIO()
-    model.write('<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
-                '<resources><object id="1" type="model"><mesh><vertices>\n')
+    model.write(f'<object id="{mesh_id}" type="model"><mesh><vertices>\n')
     for x, y, z in vertices:
         model.write(f'<vertex x="{x:.9g}" y="{y:.9g}" z="{z:.9g}"/>\n')
     model.write('</vertices><triangles>\n')
@@ -201,26 +229,87 @@ def write_3mf(name, triangles, painted, bed_size):
         # 4 encodes an unsplit triangle with enforcer state 1.
         paint = ' paint_supports="4"' if enforce else ''
         model.write(f'<triangle v1="{a}" v2="{b}" v3="{c}"{paint}/>\n')
-    bed_x, bed_y = plate_offset(triangles, bed_size)
-    model.write('</triangles></mesh></object>'
-                f'<object id="2" type="model" name={quoteattr(name)}>'
-                '<components><component objectid="1"/></components></object></resources>'
-                f'<build><item objectid="2" transform="1 0 0 0 1 0 0 0 1 {bed_x:.9g} {bed_y:.9g} 0"/>'
-                '</build></model>')
+    model.write('</triangles></mesh></object>')
+
+
+def _metadata(element, **values):
+    for key, value in values.items():
+        SubElement(element, 'metadata', key=key, value=str(value))
+
+
+def _project(meshes, paints, bed_size, plates, settings=None):
+    model = StringIO()
+    model.write('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">')
+    if settings:
+        # Studio uses the application marker to load project settings and instances.
+        model.write('<metadata name="Application">BambuStudio-02.09.02.65</metadata>'
+                    '<metadata name="BambuStudio:3mfVersion">1</metadata>')
+    model.write('<resources>')
+    config = Element('config')
+    build = Element('build')
+    mesh_id = 1
+    for index, plate in enumerate(plates):
+        if settings:
+            plate_xml = Element('plate')
+            _metadata(plate_xml, plater_id=index + 1, plater_name=plate['name'], locked='false')
+        # Bambu Studio lays four plates out in a 2x2 grid with a 20% gap.
+        origin = np.array([index % 2, -(index // 2)]) * bed_size * 1.2
+        for name, part in plate['parts'].items():
+            triangles = meshes[name]
+            object_id = str(mesh_id + 1)
+            paint = paints.get(name)
+            _write_mesh(model, mesh_id, triangles,
+                        paint if paint is not None else np.zeros(len(triangles), dtype=bool))
+            model.write(f'<object id="{object_id}" type="model" name={quoteattr(name)}>'
+                        f'<components><component objectid="{mesh_id}"/></components></object>')
+            obj = SubElement(config, 'object', id=object_id)
+            if settings:
+                slot = settings['filament_type'].index(plate['material']) + 1
+                _metadata(obj, name=name, extruder=slot, wall_loops=plate['walls'],
+                          sparse_infill_density=plate['gyroid'], sparse_infill_pattern='gyroid')
+            if not settings or name.startswith('adapter-body'):
+                _metadata(obj, **OBJECT_SETTINGS)
+                if name != 'adapter-body-split-front':
+                    _metadata(obj, support_on_build_plate_only=0)
+                center = plate_offset(triangles, bed_size)
+            else:
+                center = np.full(2, bed_size / 2)
+                _metadata(obj, brim_type='no_brim', enable_support=int(name == 'latch'))
+            SubElement(obj, 'part', id=str(mesh_id), subtype='normal_part')
+            scale = part.get('scale', 1)
+            for instance, dx in enumerate(part.get('offsets', [0])):
+                x, y = origin + center + (dx, 0)
+                transform = f'{scale} 0 0 0 {scale} 0 0 0 {scale} {x:.9g} {y:.9g} 0'
+                SubElement(build, 'item', objectid=object_id, transform=transform)
+                if settings:
+                    _metadata(SubElement(plate_xml, 'model_instance'), object_id=object_id,
+                              instance_id=instance, identify_id=len(build))
+            mesh_id += 2
+        if settings:
+            config.append(plate_xml)
+    model.write('</resources>' + tostring(build, encoding='unicode') + '</model>')
 
     output = BytesIO()
     with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
         archive.writestr('[Content_Types].xml', CONTENT_TYPES)
         archive.writestr('_rels/.rels', RELATIONSHIPS)
         archive.writestr('3D/3dmodel.model', model.getvalue())
-        config = Element('config')
-        obj = SubElement(config, 'object', id='2')
-        for key, value in OBJECT_SETTINGS.items():
-            SubElement(obj, 'metadata', key=key, value=value)
-        if name != 'adapter-body-split-front':
-            # The adapter itself sits below most of the painted dovetail.
-            # Allow those supports to start on the model.
-            SubElement(obj, 'metadata', key='support_on_build_plate_only', value='0')
-        SubElement(obj, 'part', id='1', subtype='normal_part')
         archive.writestr('Metadata/model_settings.config', tostring(config, encoding='utf-8'))
-    return output.getvalue()
+        if settings:
+            archive.writestr('Metadata/project_settings.config', json.dumps(settings))
+    data = output.getvalue()
+    validate_3mf(data, meshes, paints, bed_size)
+    return data
+
+
+def write_3mf(name, triangles, painted, bed_size):
+    """Single part with OrcaSlicer support settings and local printer presets."""
+    return _project({name: triangles}, {name: painted}, bed_size, [{'parts': {name: {}}}])
+
+
+def write_split_3mf(meshes, paints):
+    """Use one resource per part and two instances of the cavity key."""
+    template = Path(__file__).resolve().parents[1] / 'reference/slicer/split.json'
+    layout = json.loads(template.read_text())
+    return _project(meshes, paints, 256, layout['plates'], layout['project'])
