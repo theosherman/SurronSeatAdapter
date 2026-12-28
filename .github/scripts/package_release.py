@@ -8,7 +8,9 @@ from PIL import Image
 from build123d import GeomType, import_step
 
 from scripts.print_orientation import orient_for_print
-from scripts.support_3mf import latch_3mf, split_support_strip, support_regions, write_3mf
+from scripts.support_3mf import (
+    FRONT_LIP_START_Y, latch_3mf, split_support_strip, support_regions, write_3mf,
+)
 from scripts.validate_mesh import inspect_stl
 
 PARTS = (
@@ -124,7 +126,9 @@ def main():
                     bed_size = ADAPTER_BEDS[part]
                     data, rotation, translation = oriented_stl(stl, solid, triangles, bed_size)
                     release.writestr(stl.name, data)
-                    if part != 'adapter-body-split-front':
+                    if part == 'adapter-body-split-front':
+                        mesh = split_support_strip(mesh, mesh[:, :, 1], FRONT_LIP_START_Y)
+                    else:
                         mesh = split_support_strip(mesh, triangles['vertices'][:, :, 2].astype(float))
                     regions = support_regions(mesh, part)
                     area = np.linalg.norm(np.cross(mesh[:, 1] - mesh[:, 0],
