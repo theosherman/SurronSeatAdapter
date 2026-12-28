@@ -25,12 +25,12 @@
      "parts": {"adapter-body-split-front": {}}},
     {"name": "Rear - PLA", "material": "PLA", "walls": 3, "gyroid": "10%",
      "parts": {"adapter-body-split-rear": {}}},
-    {"name": "Butterflies - PLA", "material": "PLA", "walls": 4, "gyroid": "25%",
+    {"name": "Butterflies - PLA", "material": "PLA", "walls": 4, "gyroid": "20%",
      "parts": {
        "butterfly-key-top": {"scale": 0.99, "offsets": [-25]},
        "butterfly-key-cavity": {"scale": 0.995, "offsets": [15, 40]}
      }},
-    {"name": "Latch - TPU", "material": "TPU", "walls": 4, "gyroid": "25%",
+    {"name": "Latch - TPU", "material": "TPU", "walls": 4, "gyroid": "20%",
      "parts": {"latch": {}}}
   ]
 }
