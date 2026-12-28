@@ -7,6 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import numpy as np
 
 PART_BRIM_MM = 10
+FRONT_LIP_START_Y = 26.0
 TREE_BRIM_MM = 6
 OBJECT_SETTINGS = {
     'enable_support': '1',
@@ -110,13 +111,14 @@ def support_regions(triangles, part):
             (x > 54.9) & (109.75 < y) & (y < 140) & (print_height < 1.5)
             & (normals[:, 0] > .5 * lengths) & (abs(normals[:, 2]) < .001 * lengths)
         )
-    if part == 'adapter-body-split-rear':
-        # Lower entrance round of the high cavity key slot, up to the
-        # inside turn. Follow the 1 mm radius as the slot widens rearward.
+    if part in ('adapter-body-split-front', 'adapter-body-split-rear'):
+        # Follow the high cavity key's 1 mm lower round as the slot
+        # widens away from the seam. Stop short of the front inside turn.
         slope = 2.75 / 15
-        lip_z = 20.25 - slope * (y - 37) - np.hypot(1, slope)
+        lip_z = 20.25 - slope * abs(y - 37) - np.hypot(1, slope)
+        start, end = (FRONT_LIP_START_Y, 37) if part == 'adapter-body-split-front' else (37, 52)
         regions['cavity key lower lip'] = (
-            (-13 < x) & (x < -12) & (37 < y) & (y < 52)
+            (-13 < x) & (x < -12) & (start < y) & (y < end)
             & (abs(z - lip_z) < 1.1) & (normals[:, 0] > 0) & (normals[:, 2] > 0)
         )
     if part != 'adapter-body-split-front':
