@@ -30,8 +30,8 @@ change. The project leaves filament presets and temperatures to you.
 | --- | --- | --- | ---: | ---: |
 | 1 | Front half | PLA | 4 | 20% |
 | 2 | Rear half | PLA | 3 | 10% |
-| 3 | One top key at 99% and two cavity keys at 99.5% each | PLA | 4 | 25% |
-| 4 | Latch on its side with automatic supports | TPU | 4 | 25% |
+| 3 | One top key at 99% and two cavity keys at 99.5% each | PLA | 4 | 20% |
+| 4 | Latch on its side with automatic supports | TPU | 4 | 20% |
 
 Print plates 1–3 with PLA, then load TPU for plate 4. Each plate uses
 one material, including supports. For 95A TPU on a P3C, see the
@@ -43,8 +43,8 @@ STLs and STEP files retain nominal dimensions.
 
 Open `adapter-body.3mf` with your Neptune 4 Max or equivalent 420 mm bed
 and local process and filament profiles. It contains only the full body.
-Print `latch.3mf` separately in TPU. It uses the same side orientation
-and painted dovetail entrance as plate 4 of the split project.
+Print `latch.3mf` separately in TPU. It uses the same 20% gyroid infill,
+side orientation and painted dovetail entrance as plate 4 of the split project.
 
 ### Check the sliced preview
 

@@ -266,8 +266,9 @@ def _project(meshes, paints, bed_size, plates, settings=None):
             obj = SubElement(config, 'object', id=object_id)
             if settings:
                 slot = settings['filament_type'].index(plate['material']) + 1
-                _metadata(obj, name=name, extruder=slot, wall_loops=plate['walls'],
-                          sparse_infill_density=plate['gyroid'], sparse_infill_pattern='gyroid')
+                _metadata(obj, name=name, extruder=slot, wall_loops=plate['walls'])
+            if 'gyroid' in plate:
+                _metadata(obj, sparse_infill_density=plate['gyroid'], sparse_infill_pattern='gyroid')
             if not settings or name.startswith('adapter-body'):
                 _metadata(obj, **OBJECT_SETTINGS)
                 if name != 'adapter-body-split-front':
@@ -303,13 +304,20 @@ def _project(meshes, paints, bed_size, plates, settings=None):
     return data
 
 
+def _split_layout():
+    template = Path(__file__).resolve().parents[1] / 'reference/slicer/split.json'
+    return json.loads(template.read_text())
+
+
 def write_3mf(name, triangles, painted, bed_size):
     """Single part with OrcaSlicer support settings and local printer presets."""
-    return _project({name: triangles}, {name: painted}, bed_size, [{'parts': {name: {}}}])
+    plate = {'parts': {name: {}}}
+    if name == 'latch':
+        plate['gyroid'] = next(p['gyroid'] for p in _split_layout()['plates'] if name in p['parts'])
+    return _project({name: triangles}, {name: painted}, bed_size, [plate])
 
 
 def write_split_3mf(meshes, paints):
     """Use one resource per part and two instances of the cavity key."""
-    template = Path(__file__).resolve().parents[1] / 'reference/slicer/split.json'
-    layout = json.loads(template.read_text())
+    layout = _split_layout()
     return _project(meshes, paints, 256, layout['plates'], layout['project'])

@@ -40,7 +40,7 @@ Keep MakerWorld upload manual.
 **Files:** reference/slicer/split.json, scripts/support_3mf.py, scripts/validate_3mf.py, .github/scripts/package_release.py, tests/test_support_3mf.py, README.md.
 **Interfaces:** write_split_3mf(meshes, paints) takes dictionaries keyed by part and returns bytes. validate_3mf(data, ...) reads the resulting ZIP and raises ValueError on mismatch.
 
-- [ ] Add test_split_project with `self.assertEqual(counts, [1, 1, 3, 1])`, material types PLA and TPU, no preset dependency, 4/20%, 3/10%, 4/25%, 4/25% gyroid, and scales 0.99, 0.995, 0.995.
+- [ ] Add test_split_project with `self.assertEqual(counts, [1, 1, 3, 1])`, material types PLA and TPU, no preset dependency, 4/20%, 3/10%, 4/20%, 4/20% gyroid, and scales 0.99, 0.995, 0.995.
 - [ ] Add placement checks for bed contact, bounds, independent instances and overlap. Run Task 1's test command expecting failure.
 - [ ] Implement the template, shared serialization and validation. Transform the latch onto its side and keep keys flat. Package both projects after reading all six STLs.
 - [ ] Run `python3.14 -m unittest discover -s tests` expecting OK and `./build.sh --stl` then `PYTHONPATH=. python3.14 .github/scripts/package_release.py` expecting the release ZIP.

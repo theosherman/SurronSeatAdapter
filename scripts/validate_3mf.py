@@ -50,10 +50,12 @@ def validate_3mf(data, meshes, paints, bed_size):
             if obj.get('name') != name:
                 raise ValueError(f'Unexpected object on plate {i + 1}, expected {name}')
             if split and (opts['extruder'] != ('2' if i == 3 else '1')
-                          or opts['wall_loops'] != ('3' if i == 1 else '4')
-                          or opts['sparse_infill_density'] != ('20%', '10%', '25%', '25%')[i]
-                          or opts['sparse_infill_pattern'] != 'gyroid'):
+                          or opts['wall_loops'] != ('3' if i == 1 else '4')):
                 raise ValueError(f'Incorrect print settings for {name}')
+            if split or name == 'latch':
+                density = '10%' if name == 'adapter-body-split-rear' else '20%'
+                if opts['sparse_infill_density'] != density or opts['sparse_infill_pattern'] != 'gyroid':
+                    raise ValueError(f'Incorrect infill for {name}')
             item = instances[key][int(member['instance_id'])]
             transform = np.fromstring(item.get('transform'), sep=' ').reshape(4, 3)
             scale = {'butterfly-key-top': .99, 'butterfly-key-cavity': .995}.get(name, 1)

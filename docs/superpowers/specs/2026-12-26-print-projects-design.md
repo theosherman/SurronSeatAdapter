@@ -25,9 +25,9 @@ is 0.20 mm Standard. Use object settings for material, walls and infill.
 | --- | --- | --- | ---: | ---: | ---: |
 | 1 · Front | Front half | PLA | 4 | 20% | 100% |
 | 2 · Rear | Rear half | PLA | 3 | 10% | 100% |
-| 3 · Butterflies | One top key | PLA | 4 | 25% | 99% |
-| 3 · Butterflies | Two instances of the same cavity key | PLA | 4 | 25% | 99.5% each |
-| 4 · Latch | Latch alone | TPU | 4 | 25% | 100% |
+| 3 · Butterflies | One top key | PLA | 4 | 20% | 99% |
+| 3 · Butterflies | Two instances of the same cavity key | PLA | 4 | 20% | 99.5% each |
+| 4 · Latch | Latch alone | TPU | 4 | 20% | 100% |
 
 Keep the halves in their existing print orientations. Lay all three keys
 flat with space between them. Apply scale once through editable instance
