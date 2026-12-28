@@ -21,9 +21,9 @@
     "enable_prime_tower": "0"
   },
   "plates": [
-    {"name": "Front - PLA", "material": "PLA", "walls": 4, "gyroid": "25%",
+    {"name": "Front - PLA", "material": "PLA", "walls": 4, "gyroid": "20%",
      "parts": {"adapter-body-split-front": {}}},
-    {"name": "Rear - PLA", "material": "PLA", "walls": 3, "gyroid": "15%",
+    {"name": "Rear - PLA", "material": "PLA", "walls": 3, "gyroid": "10%",
      "parts": {"adapter-body-split-rear": {}}},
     {"name": "Butterflies - PLA", "material": "PLA", "walls": 4, "gyroid": "25%",
      "parts": {

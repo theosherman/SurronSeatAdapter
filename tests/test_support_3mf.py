@@ -34,7 +34,7 @@ class Support3mfTests(unittest.TestCase):
             self.assertEqual(options['name'], names[i])
             self.assertEqual(options['extruder'], '2' if i == 4 else '1')
             self.assertEqual(options['wall_loops'], '3' if i == 1 else '4')
-            self.assertEqual(options['sparse_infill_density'], '15%' if i == 1 else '25%')
+            self.assertEqual(options['sparse_infill_density'], ('20%', '10%', '25%', '25%', '25%')[i])
             self.assertEqual(options['sparse_infill_pattern'], 'gyroid')
             self.assertEqual('support_type' in options, i < 2)
             self.assertEqual(options['enable_support'], '0' if i in (2, 3) else '1')

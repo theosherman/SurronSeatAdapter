@@ -27,8 +27,8 @@ change. The project leaves filament presets and temperatures to you.
 
 | Plate | Parts | Material | Walls | Gyroid infill |
 | --- | --- | --- | ---: | ---: |
-| 1 | Front half | PLA | 4 | 25% |
-| 2 | Rear half | PLA | 3 | 15% |
+| 1 | Front half | PLA | 4 | 20% |
+| 2 | Rear half | PLA | 3 | 10% |
 | 3 | One top key at 99% and two cavity keys at 99.5% each | PLA | 4 | 25% |
 | 4 | Latch on its side with automatic supports | TPU | 4 | 25% |
 

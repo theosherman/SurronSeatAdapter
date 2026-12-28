@@ -51,7 +51,7 @@ def validate_3mf(data, meshes, paints, bed_size):
                 raise ValueError(f'Unexpected object on plate {i + 1}, expected {name}')
             if split and (opts['extruder'] != ('2' if i == 3 else '1')
                           or opts['wall_loops'] != ('3' if i == 1 else '4')
-                          or opts['sparse_infill_density'] != ('15%' if i == 1 else '25%')
+                          or opts['sparse_infill_density'] != ('20%', '10%', '25%', '25%')[i]
                           or opts['sparse_infill_pattern'] != 'gyroid'):
                 raise ValueError(f'Incorrect print settings for {name}')
             item = instances[key][int(member['instance_id'])]
