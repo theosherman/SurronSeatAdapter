@@ -12,7 +12,7 @@ def _metadata(element):
 
 
 def validate_3mf(data, meshes, paints, bed_size):
-    split = 'adapter-body' not in meshes
+    split = len(meshes) > 1
     with ZipFile(BytesIO(data)) as archive:
         config = ET.fromstring(archive.read('Metadata/model_settings.config'))
         model = ET.fromstring(archive.read('3D/3dmodel.model'))
@@ -27,7 +27,7 @@ def validate_3mf(data, meshes, paints, bed_size):
     resources = {o.get('id'): o for o in model.find('{*}resources')}
     objects = {o.get('id'): _metadata(o) for o in config.findall('object')}
     plates = config.findall('plate')
-    expected = [['adapter-body']]
+    expected = [list(meshes)]
     if split:
         expected = [['adapter-body-split-front'], ['adapter-body-split-rear'],
                     ['butterfly-key-top', 'butterfly-key-cavity', 'butterfly-key-cavity'],
@@ -75,7 +75,7 @@ def validate_3mf(data, meshes, paints, bed_size):
             low, high = points.min(0), points.max(0)
             if abs(low[2]) > .001 or low[:2].min() < 0 or high[:2].max() > bed_size:
                 raise ValueError(f'{name} is off plate {i + 1}')
-            if name in paints:
+            if 'brim_width' in opts:
                 bottom = points[points[:, 2] <= .28, :2]
                 if min(bottom.min(), bed_size - bottom.max()) < float(opts['brim_width']) + .99:
                     raise ValueError(f'{name} has insufficient brim clearance')

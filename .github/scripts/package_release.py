@@ -8,7 +8,10 @@ from PIL import Image
 from build123d import GeomType, import_step
 
 from scripts.print_orientation import orient_for_print
-from scripts.support_3mf import support_regions, validate_dovetail, write_3mf, write_split_3mf
+from scripts.support_3mf import (
+    FRONT_LIP_START_Y, latch_support, split_support_strip, support_regions,
+    validate_dovetail, write_3mf, write_split_3mf,
+)
 from scripts.validate_mesh import inspect_stl
 
 PARTS = (
@@ -100,7 +103,7 @@ def oriented_stl(stl, solid, triangles, bed_size):
     print(f'{stl.name}: {width:.2f} × {depth:.2f} mm on a {bed_size} mm bed, '
           f'{height:.2f} mm tall', flush=True)
     with stl.open('rb') as source:
-        return source.read(84) + triangles.tobytes()
+        return source.read(84) + triangles.tobytes(), rotation, translation
 
 
 def latch_on_side(solid, mesh):
@@ -138,7 +141,12 @@ def main():
                 mesh = triangles['vertices'].astype(float)
                 if part in ADAPTER_BEDS:
                     bed_size = ADAPTER_BEDS[part]
-                    release.writestr(stl.name, oriented_stl(stl, solid, triangles, bed_size))
+                    data, rotation, translation = oriented_stl(stl, solid, triangles, bed_size)
+                    release.writestr(stl.name, data)
+                    if part == 'adapter-body-split-front':
+                        mesh = split_support_strip(mesh, mesh[:, :, 1], FRONT_LIP_START_Y)
+                    else:
+                        mesh = split_support_strip(mesh, triangles['vertices'][:, :, 2].astype(float))
                     regions = support_regions(mesh, part)
                     if 'dovetail' in regions:
                         validate_dovetail(mesh, regions['dovetail'])
@@ -150,15 +158,24 @@ def main():
                             raise ValueError(f'{part} lost its {region} support paint')
                         print(f'{part} {region}: {painted_area:.1f} mm² painted', flush=True)
                     painted = np.logical_or.reduce(tuple(regions.values()))
+                    oriented = mesh @ rotation + translation
                     if part == 'adapter-body':
-                        full = write_3mf(part, triangles['vertices'], painted, bed_size)
+                        full = write_3mf(part, oriented, painted, bed_size)
                         release.writestr('3mf/adapter-body.3mf', full)
                     else:
-                        meshes[part] = triangles['vertices']
+                        meshes[part] = oriented
                         paints[part] = painted
                 else:
                     release.write(stl, stl.name)
-                    meshes[part] = latch_on_side(solid, mesh) if part == 'latch' else mesh
+                    if part == 'latch':
+                        latch, paints[part] = latch_support(mesh)
+                        meshes[part] = latch_on_side(solid, latch)
+                        release.writestr('3mf/latch.3mf', write_3mf(
+                            part, meshes[part], paints[part], 256,
+                        ))
+                    else:
+                        # Weld the flat keys' sub-micron seams as in inspect_stl.
+                        meshes[part] = mesh.round(6)
                 release.write(step, f'step/{step.name}')
                 for name, direction in VIEWS:
                     release.writestr(f'previews/{part}/{name}.png', render(mesh, direction))

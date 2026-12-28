@@ -11,12 +11,20 @@ from scripts.support_3mf import (plate_offset, support_regions, validate_dovetai
 
 
 class Support3mfTests(unittest.TestCase):
+    def test_cavity_lip_follows_the_key_waist_on_both_halves(self):
+        for half, y in [('front', 30), ('rear', 44)]:
+            z = 25 - 2.75 - abs(y - 37) * 2.75 / 15 - .5
+            lip = np.array([[-12.5, y, z], [-12.5, y + .1, z], [-12.6, y, z + .1]])
+            regions = support_regions(np.array([lip, lip - [0, 0, 2]]),
+                                      f'adapter-body-split-{half}')
+            np.testing.assert_array_equal(regions['cavity key lower lip'], [True, False])
+
     def test_split_project(self):
         names = ['adapter-body-split-front', 'adapter-body-split-rear',
                  'butterfly-key-top', 'butterfly-key-cavity', 'latch']
         mesh = np.array([[[-3., 0, 0], [3, 0, 0], [0, 4, 1]]])
         meshes = dict.fromkeys(names, mesh)
-        paints = dict.fromkeys(names[:2], np.array([True]))
+        paints = dict.fromkeys([*names[:2], 'latch'], np.array([True]))
         data = write_split_3mf(meshes, paints)
         with ZipFile(BytesIO(data)) as archive:
             config = ET.fromstring(archive.read('Metadata/model_settings.config'))
@@ -29,6 +37,7 @@ class Support3mfTests(unittest.TestCase):
                           'filament_ids', 'filament_max_volumetric_speed'} & project.keys())
         plates = config.findall('plate')
         self.assertEqual([len(p.findall('model_instance')) for p in plates], [1, 1, 3, 1])
+        self.assertEqual(len(model.findall('.//{*}triangle[@paint_supports="4"]')), 3)
         for i, obj in enumerate(config.findall('object')):
             options = {m.get('key'): m.get('value') for m in obj.findall('metadata')}
             self.assertEqual(options['name'], names[i])

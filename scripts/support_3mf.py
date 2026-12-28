@@ -11,6 +11,7 @@ import numpy as np
 from scripts.validate_3mf import validate_3mf
 
 PART_BRIM_MM = 10
+FRONT_LIP_START_Y = 26.0
 TREE_BRIM_MM = 6
 OBJECT_SETTINGS = {
     'enable_support': '1',
@@ -66,6 +67,44 @@ def validate_dovetail(triangles, painted):
         raise ValueError(f'Dovetail support gap at Y={covered:.3f} mm')
 
 
+def split_support_strip(triangles, height, boundary=1.5):
+    """Cut the mesh at one layer boundary, sharing cuts across adjacent facets."""
+    below = height < boundary
+    crossing = below.any(axis=1) & ~below.all(axis=1)
+    pieces = [triangles[~crossing]]
+    # Rotate each crossing triangle so A is alone on its side of the cut.
+    for triangle, levels, low in zip(triangles[crossing], height[crossing], below[crossing]):
+        first = np.flatnonzero(low == (low.sum() == 1))[0]
+        a, b, c = np.roll(triangle, -first, axis=0)
+        ha, hb, hc = np.roll(levels, -first)
+
+        def cut(point, level):
+            # Always interpolate from the low end for identical shared vertices.
+            if ha < level:
+                return a + (point - a) * ((boundary - ha) / (level - ha))
+            return point + (a - point) * ((boundary - level) / (ha - level))
+
+        ab, ac = cut(b, hb), cut(c, hc)
+        pieces.append([[a, ab, ac], [ab, b, c], [ab, c, ac]])
+    return np.concatenate(pieces)
+
+
+def latch_support(triangles):
+    """Split and paint the high dovetail entrance before orienting the latch."""
+    # The 9 mm sloping wall runs from X=-10.115 to -14.619.
+    # Its outer 3 mm spans 1.5 mm along X.
+    mesh = split_support_strip(triangles, -triangles[:, :, 0], boundary=11.615)
+    x = mesh[:, :, 0].mean(axis=1)
+    normals = np.cross(mesh[:, 1] - mesh[:, 0], mesh[:, 2] - mesh[:, 0])
+    painted = (
+        (-11.615 < x) & (x < -10.1)
+        & (normals @ np.array([.866, .255, -.430]) > .999 * np.linalg.norm(normals, axis=1))
+    )
+    if not painted.any():
+        raise ValueError('Latch lost its dovetail entrance support paint')
+    return mesh, painted
+
+
 def support_regions(triangles, part):
     """Select facets by the placed CAD datums, independent of STL yaw and indexing."""
     centers = triangles.mean(axis=1)
@@ -93,6 +132,24 @@ def support_regions(triangles, part):
         (45.5 < x) & (x < 51.1) & (-12 < y) & (y < 69)
         & (38 < z) & (z < 58) & (print_height < 13.5)
     )
+    if part != 'adapter-body-split-front':
+        # The outer side turns inward at Y=126. Follow both side faces
+        # from the bed up to the 1.5 mm mesh cut, including the rounded bend.
+        regions['rear side lip'] = (
+            (x > 54.9) & (109.75 < y) & (y < 140) & (print_height < 1.5)
+            & (normals[:, 0] > .5 * lengths) & (abs(normals[:, 2]) < .001 * lengths)
+        )
+    if part in ('adapter-body-split-front', 'adapter-body-split-rear'):
+        # Follow the high cavity key's 1 mm lower round as the slot
+        # widens away from the seam. Stop short of the front inside turn.
+        # connector_tools centers the cavity key at Z=25 with a 2.75 mm half-waist.
+        slope = (5.5 - 2.75) / 15
+        lip_z = 25 - 2.75 - slope * abs(y - 37) - np.hypot(1, slope)
+        start, end = (FRONT_LIP_START_Y, 37) if part == 'adapter-body-split-front' else (37, 52)
+        regions['cavity key lower lip'] = (
+            (-13 < x) & (x < -12) & (start < y) & (y < end)
+            & (abs(z - lip_z) < 1.1) & (normals[:, 0] > 0) & (normals[:, 2] > 0)
+        )
     if part != 'adapter-body-split-front':
         # The 8 mm rail follows the sloping latch datum. Use vertex depths
         # because the curved screw opening has facets spanning past its root.
@@ -211,7 +268,7 @@ def _project(meshes, paints, bed_size, plates, settings=None):
                 slot = settings['filament_type'].index(plate['material']) + 1
                 _metadata(obj, name=name, extruder=slot, wall_loops=plate['walls'],
                           sparse_infill_density=plate['gyroid'], sparse_infill_pattern='gyroid')
-            if paint is not None:
+            if not settings or name.startswith('adapter-body'):
                 _metadata(obj, **OBJECT_SETTINGS)
                 if name != 'adapter-body-split-front':
                     _metadata(obj, support_on_build_plate_only=0)
@@ -247,7 +304,7 @@ def _project(meshes, paints, bed_size, plates, settings=None):
 
 
 def write_3mf(name, triangles, painted, bed_size):
-    """Single adapter with OrcaSlicer support settings and local printer presets."""
+    """Single part with OrcaSlicer support settings and local printer presets."""
     return _project({name: triangles}, {name: painted}, bed_size, [{'parts': {name: {}}}])
 
 

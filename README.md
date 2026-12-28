@@ -15,7 +15,8 @@ available in the [release history](https://github.com/theosherman/SurronSeatAdap
 
 ## 3MFs with painted supports
 
-Choose one of the two projects under `3mf/` in the release ZIP.
+Choose one of the two adapter projects under `3mf/` in the release ZIP.
+The latch is also available separately for full-body prints.
 
 ### Split adapter in Bambu Studio
 
@@ -42,14 +43,16 @@ STLs and STEP files retain nominal dimensions.
 
 Open `adapter-body.3mf` with your Neptune 4 Max or equivalent 420 mm bed
 and local process and filament profiles. It contains only the full body.
-Print the separate latch in TPU.
+Print `latch.3mf` separately in TPU. It uses the same side orientation
+and painted dovetail entrance as plate 4 of the split project.
 
 ### Check the sliced preview
 
 The adapter parts request automatic Tree Hybrid supports, a 10 mm outer
 brim and a 6 mm tree brim. Check bed clearance, especially on the split
 front. Support paint covers the high screen wall, shoulder, screw-hole
-crowns, rear notch lip and AirTag opening where present. On the rear half
+crowns, cavity key lips, rear side and notch lips, and AirTag opening
+where present. On the rear half
 and full body, keep supports allowed to start on the model. Check the
 underside of the dovetail from root to tip, including the screw opening.
 
